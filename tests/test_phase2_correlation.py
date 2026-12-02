@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.copilot.tactics import order_tactic_progression
 from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_signals, correlate_sliding_window
 from src.sentinelforge.correlation.lateral import detect_lateral_movement
+from src.sentinelforge.correlation.suppression import MaintenanceWindowRule, apply_suppression_rules
 from src.sentinelforge.models import SecuritySignal
 
 
@@ -90,6 +91,22 @@ class TestCorrelationPhase2(unittest.TestCase):
         incidents = correlate_sliding_window(signals, hop_hours=40.0, max_campaign_days=7.0)
         self.assertEqual(len(incidents), 1)
         self.assertEqual(len(incidents[0].signals), 4)
+
+    def test_maintenance_window_suppression_filters_approved_activity(self):
+        rule = MaintenanceWindowRule(
+            rule_id="MW-2025-01",
+            reason="Scheduled patch Sunday",
+            start_ts="2025-01-05T02:00:00Z",
+            end_ts="2025-01-05T04:00:00Z",
+            hosts=["SRV-PATCH-01"],
+            event_types=["privilege_escalation"],
+        )
+        s_in = SecuritySignal("m1", "cloud", "2025-01-05T03:00:00Z", "user", "user:ops", "SRV-PATCH-01", "privilege_escalation", "HIGH")
+        s_out = SecuritySignal("m2", "cloud", "2025-01-05T05:00:00Z", "user", "user:ops", "SRV-PATCH-01", "privilege_escalation", "HIGH")
+        kept, suppressed = apply_suppression_rules([s_in, s_out], [rule])
+        self.assertEqual([s.signal_id for s in kept], ["m2"])
+        self.assertEqual([s.signal_id for s in suppressed], ["m1"])
+        self.assertEqual(suppressed[0].details.get("suppressed_by_rule"), "MW-2025-01")
 
 
 if __name__ == "__main__":
