@@ -9,6 +9,7 @@ from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_
 from src.sentinelforge.correlation.lateral import detect_lateral_movement
 from src.sentinelforge.correlation.suppression import MaintenanceWindowRule, apply_suppression_rules
 from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.reporter.graph_export import to_dot, to_mermaid
 
 
 class TestCorrelationPhase2(unittest.TestCase):
@@ -107,6 +108,20 @@ class TestCorrelationPhase2(unittest.TestCase):
         self.assertEqual([s.signal_id for s in kept], ["m2"])
         self.assertEqual([s.signal_id for s in suppressed], ["m1"])
         self.assertEqual(suppressed[0].details.get("suppressed_by_rule"), "MW-2025-01")
+
+    def test_graph_exporters_emit_mermaid_and_dot(self):
+        signals = [
+            SecuritySignal("g1", "edr", "2025-01-01T00:00:00Z", "user", "user:alice", "WS-1", "suspicious_login", "HIGH", "T1078"),
+            SecuritySignal("g2", "cloud", "2025-01-01T00:05:00Z", "user", "user:alice", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+        ]
+        inc = correlate_signals(signals)[0]
+        mermaid = to_mermaid(inc)
+        dot = to_dot(inc)
+        self.assertIn("flowchart LR", mermaid)
+        self.assertIn("user:alice", mermaid)
+        self.assertIn("T1078.004", mermaid)
+        self.assertIn(f'digraph "{inc.incident_id}"', dot)
+        self.assertIn("->", dot)
 
 
 if __name__ == "__main__":
