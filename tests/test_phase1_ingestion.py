@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.ingestor.aliases import AliasResolver
+from src.sentinelforge.ingestor.dedup import deduplicate_with_stats
 from src.sentinelforge.ingestor.loader import load_signals, stream_signals
 from src.sentinelforge.ingestor.stix import normalize_stix_bundle
 from src.sentinelforge.ingestor.validator import SignalValidationError
@@ -138,6 +139,23 @@ class TestIngestionPhase1(unittest.TestCase):
         self.assertEqual(s_sam.actor_key, "user:alice")
         self.assertEqual(s_arn.actor_key, "user:alice")
         self.assertEqual(s_mail.actor_key, "user:alice")
+
+    def test_deduplicate_suppresses_repeated_alerts_within_cooldown(self):
+        base = dict(
+            source="edr",
+            entity_type="user",
+            entity_id="user:alice",
+            host="WS-1",
+            event_type="suspicious_login",
+            severity="HIGH",
+        )
+        s1 = SecuritySignal(signal_id="d1", timestamp="2025-01-01T00:00:00Z", **base)
+        s2 = SecuritySignal(signal_id="d2", timestamp="2025-01-01T00:02:00Z", **base)
+        s3 = SecuritySignal(signal_id="d3", timestamp="2025-01-01T00:10:00Z", **base)
+        kept, suppressed = deduplicate_with_stats([s1, s2, s3], cooldown_seconds=300)
+        self.assertEqual([s.signal_id for s in kept], ["d1", "d3"])
+        self.assertEqual(suppressed, 1)
+        self.assertEqual(kept[0].details.get("suppressed_duplicates"), 1)
 
 
 if __name__ == "__main__":
