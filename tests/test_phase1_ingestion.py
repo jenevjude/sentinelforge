@@ -6,9 +6,11 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.loader import load_signals, stream_signals
 from src.sentinelforge.ingestor.stix import normalize_stix_bundle
 from src.sentinelforge.ingestor.validator import SignalValidationError
+from src.sentinelforge.models import SecuritySignal
 
 
 class TestIngestionPhase1(unittest.TestCase):
@@ -99,6 +101,43 @@ class TestIngestionPhase1(unittest.TestCase):
         self.assertEqual(sigs[0].entity_id, "indicator:ip:185.220.101.45")
         self.assertEqual(sigs[0].severity, "HIGH")
         self.assertEqual(sigs[0].mitre_technique, "T1071")
+
+    def test_alias_resolver_normalizes_sam_email_and_arn(self):
+        resolver = AliasResolver({"asmith": "alice", "corp\\a.smith": "user:alice"})
+        s_sam = SecuritySignal(
+            signal_id="s1",
+            source="edr",
+            timestamp="2025-01-01T00:00:00Z",
+            entity_type="user",
+            entity_id=r"CORP\a.smith",
+            host="WS-9",
+            event_type="suspicious_login",
+            severity="HIGH",
+        )
+        s_arn = SecuritySignal(
+            signal_id="s2",
+            source="cloud",
+            timestamp="2025-01-01T00:02:00Z",
+            entity_type="user",
+            entity_id="arn:aws:iam::123456789012:user/asmith",
+            host="aws-console",
+            event_type="privilege_escalation",
+            severity="CRITICAL",
+        )
+        s_mail = SecuritySignal(
+            signal_id="s3",
+            source="identity",
+            timestamp="2025-01-01T00:03:00Z",
+            entity_type="user",
+            entity_id="user:alice@corp.com",
+            host="idp-okta",
+            event_type="session_anomaly",
+            severity="MEDIUM",
+        )
+        resolver.resolve_all([s_sam, s_arn, s_mail])
+        self.assertEqual(s_sam.actor_key, "user:alice")
+        self.assertEqual(s_arn.actor_key, "user:alice")
+        self.assertEqual(s_mail.actor_key, "user:alice")
 
 
 if __name__ == "__main__":

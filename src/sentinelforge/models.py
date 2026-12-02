@@ -19,6 +19,9 @@ class SecuritySignal:
     @property
     def actor_key(self) -> str:
         """Primary user/entity key used for cross-source correlation."""
+        canonical = self.details.get("canonical_user")
+        if canonical:
+            return f"user:{canonical}" if ":" not in str(canonical) else str(canonical)
         user = self.details.get("user") or self.details.get("target_user")
         if user:
             return f"user:{user}" if ":" not in str(user) else str(user)
