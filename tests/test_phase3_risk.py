@@ -12,6 +12,7 @@ from src.sentinelforge.scoring.risk import (
     score_incident,
 )
 from src.sentinelforge.scoring.sla import evaluate_incident_sla
+from src.sentinelforge.scoring.trends import RiskTrendTracker
 
 
 class TestRiskPhase3(unittest.TestCase):
@@ -82,6 +83,25 @@ class TestRiskPhase3(unittest.TestCase):
         breached = evaluate_incident_sla(inc, now_ts="2025-01-01T10:20:00Z")
         self.assertTrue(breached.breached)
         self.assertEqual(breached.remaining_minutes, -5.0)
+
+    def test_risk_trend_tracker_captures_escalation_trajectory(self):
+        s1 = SecuritySignal("tr1", "edr", "2025-01-01T00:00:00Z", "user", "user:a", "WS-1", "suspicious_login", "MEDIUM", "T1078")
+        s2 = SecuritySignal("tr2", "edr", "2025-01-01T00:05:00Z", "user", "user:a", "WS-1", "credential_dumping_attempt", "CRITICAL", "T1003")
+        s3 = SecuritySignal("tr3", "cloud", "2025-01-01T00:10:00Z", "user", "user:a", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004")
+
+        tracker = RiskTrendTracker()
+        inc1 = correlate_signals([s1])[0]
+        tracker.record_snapshot(inc1, "2025-01-01T00:01:00Z")
+        inc2 = correlate_signals([s1, s2])[0]
+        tracker.record_snapshot(inc2, "2025-01-01T00:06:00Z")
+        inc3 = correlate_signals([s1, s2, s3])[0]
+        tracker.record_snapshot(inc3, "2025-01-01T00:11:00Z")
+
+        summary = tracker.summarize("INC-0001")
+        self.assertEqual(summary.snapshot_count, 3)
+        self.assertEqual(summary.direction, "ESCALATING")
+        self.assertGreater(summary.delta, 0.0)
+        self.assertEqual(summary.peak_score, summary.latest_score)
 
 
 if __name__ == "__main__":
