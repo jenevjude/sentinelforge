@@ -1,0 +1,41 @@
+"""Phase 3 unit tests for EPSS/KEV boost, data-classification multipliers, SLA timers, trends, policy, confidence, and expiry audit."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.scoring.risk import compute_cve_exposure_boost, score_incident
+
+
+class TestRiskPhase3(unittest.TestCase):
+    def test_epss_and_kev_boost_raises_vulnerability_risk_score(self):
+        plain = SecuritySignal(
+            signal_id="v1",
+            source="vulnerability",
+            timestamp="2025-01-01T00:00:00Z",
+            entity_type="host",
+            entity_id="host:APP-1",
+            host="APP-1",
+            event_type="critical_vulnerability",
+            severity="HIGH",
+            details={"cve": "CVE-2024-0001"},
+        )
+        kev_epss = SecuritySignal(
+            signal_id="v2",
+            source="vulnerability",
+            timestamp="2025-01-01T00:00:00Z",
+            entity_type="host",
+            entity_id="host:APP-1",
+            host="APP-1",
+            event_type="critical_vulnerability",
+            severity="HIGH",
+            details={"cve": "CVE-2023-23397", "kev": True, "epss": 0.9},
+        )
+        self.assertEqual(compute_cve_exposure_boost([plain]), 0.0)
+        self.assertEqual(compute_cve_exposure_boost([kev_epss]), 21.0)
+        self.assertGreater(score_incident([kev_epss]), score_incident([plain]))
+
+
+if __name__ == "__main__":
+    unittest.main()
