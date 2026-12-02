@@ -5,7 +5,11 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.models import SecuritySignal
-from src.sentinelforge.scoring.risk import compute_cve_exposure_boost, score_incident
+from src.sentinelforge.scoring.risk import (
+    compute_cve_exposure_boost,
+    compute_data_classification_multiplier,
+    score_incident,
+)
 
 
 class TestRiskPhase3(unittest.TestCase):
@@ -35,6 +39,32 @@ class TestRiskPhase3(unittest.TestCase):
         self.assertEqual(compute_cve_exposure_boost([plain]), 0.0)
         self.assertEqual(compute_cve_exposure_boost([kev_epss]), 21.0)
         self.assertGreater(score_incident([kev_epss]), score_incident([plain]))
+
+    def test_data_classification_tags_scale_blast_radius(self):
+        base_sig = SecuritySignal(
+            signal_id="dc1",
+            source="cloud",
+            timestamp="2025-01-01T00:00:00Z",
+            entity_type="resource",
+            entity_id="resource:s3://logs",
+            host="aws-s3",
+            event_type="mass_data_access",
+            severity="HIGH",
+        )
+        pci_sig = SecuritySignal(
+            signal_id="dc2",
+            source="cloud",
+            timestamp="2025-01-01T00:00:00Z",
+            entity_type="resource",
+            entity_id="resource:s3://cardholder-vault",
+            host="aws-s3",
+            event_type="mass_data_access",
+            severity="HIGH",
+            details={"data_classification": "PCI"},
+        )
+        self.assertEqual(compute_data_classification_multiplier([base_sig]), 1.0)
+        self.assertEqual(compute_data_classification_multiplier([pci_sig]), 1.3)
+        self.assertGreater(score_incident([pci_sig]), score_incident([base_sig]))
 
 
 if __name__ == "__main__":
