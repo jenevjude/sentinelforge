@@ -1,0 +1,113 @@
+"""Approval-gated response engine and forensic audit trail."""
+from datetime import datetime, timezone
+from typing import Dict, List
+from ..models import AuditEntry, Incident, ResponseAction
+
+
+class ResponseGate:
+    """Enforces human approval before executing any containment or remediation action."""
+
+    def __init__(self) -> None:
+        self.actions: Dict[str, ResponseAction] = {}
+        self.audit_log: List[AuditEntry] = []
+        self._counter = 1
+
+    def _now(self) -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    def propose_actions_for_incident(self, incident: Incident) -> List[ResponseAction]:
+        proposed: List[ResponseAction] = []
+        events = {s.event_type for s in incident.signals}
+
+        if "credential_dumping_attempt" in events:
+            for host in incident.affected_hosts:
+                if host not in ("aws-console", "aws-s3", "idp-okta"):
+                    proposed.append(self._queue(incident.incident_id, "isolate_host", host, "Credential dumping telemetry detected"))
+        if "suspicious_login" in events or "session_anomaly" in events:
+            for ent in incident.primary_entities:
+                if ent.startswith("user:"):
+                    proposed.append(self._queue(incident.incident_id, "disable_session", ent, "Anomalous identity/login signals correlated"))
+        if "privilege_escalation" in events:
+            for ent in incident.primary_entities:
+                if ent.startswith("user:"):
+                    proposed.append(self._queue(incident.incident_id, "revoke_iam_policy", ent, "Unauthorized IAM privilege escalation detected"))
+        return proposed
+
+    def _queue(self, incident_id: str, action_type: str, target: str, justification: str) -> ResponseAction:
+        action_id = f"ACT-{self._counter:04d}"
+        self._counter += 1
+        action = ResponseAction(
+            action_id=action_id,
+            incident_id=incident_id,
+            action_type=action_type,
+            target=target,
+            justification=justification,
+            status="PENDING_APPROVAL",
+        )
+        self.actions[action_id] = action
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=self._now(),
+                actor="sentinelforge-engine",
+                event="ACTION_PROPOSED",
+                action_id=action_id,
+                incident_id=incident_id,
+                details={"action_type": action_type, "target": target},
+            )
+        )
+        return action
+
+    def approve(self, action_id: str, approver: str) -> ResponseAction:
+        action = self.actions[action_id]
+        if action.status != "PENDING_APPROVAL":
+            raise ValueError(f"Action {action_id} is {action.status}, cannot approve")
+        action.status = "APPROVED"
+        action.approver = approver
+        action.decided_at = self._now()
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=action.decided_at,
+                actor=approver,
+                event="ACTION_APPROVED",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={"action_type": action.action_type, "target": action.target},
+            )
+        )
+        return action
+
+    def reject(self, action_id: str, approver: str, reason: str = "") -> ResponseAction:
+        action = self.actions[action_id]
+        if action.status != "PENDING_APPROVAL":
+            raise ValueError(f"Action {action_id} is {action.status}, cannot reject")
+        action.status = "REJECTED"
+        action.approver = approver
+        action.decided_at = self._now()
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=action.decided_at,
+                actor=approver,
+                event="ACTION_REJECTED",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={"reason": reason},
+            )
+        )
+        return action
+
+    def execute(self, action_id: str) -> ResponseAction:
+        action = self.actions[action_id]
+        if action.status != "APPROVED":
+            raise PermissionError(f"Approval required before executing {action_id} (current status: {action.status})")
+        action.status = "EXECUTED"
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=self._now(),
+                actor=f"executor(approved_by={action.approver})",
+                event="ACTION_EXECUTED",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={"action_type": action.action_type, "target": action.target},
+            )
+        )
+        return action

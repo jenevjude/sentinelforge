@@ -1,0 +1,69 @@
+"""Incident report generator — Markdown and JSON formats."""
+import json
+from datetime import datetime, timezone
+from typing import List
+from ..models import AuditEntry, Incident, ResponseAction
+
+
+def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log: List[AuditEntry]) -> str:
+    payload = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "incident_count": len(incidents),
+        "incidents": [
+            {
+                "incident_id": inc.incident_id,
+                "priority": inc.priority,
+                "risk_score": inc.risk_score,
+                "title": inc.title,
+                "primary_entities": inc.primary_entities,
+                "affected_hosts": inc.affected_hosts,
+                "mitre_techniques": inc.mitre_techniques,
+                "attack_chain_summary": inc.attack_chain_summary,
+                "recommended_steps": inc.recommended_steps,
+                "signal_ids": [s.signal_id for s in inc.signals],
+            }
+            for inc in incidents
+        ],
+        "response_actions": [
+            {
+                "action_id": a.action_id,
+                "incident_id": a.incident_id,
+                "action_type": a.action_type,
+                "target": a.target,
+                "status": a.status,
+                "approver": a.approver,
+            }
+            for a in actions
+        ],
+        "audit_entries": len(audit_log),
+    }
+    return json.dumps(payload, indent=2)
+
+
+def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str:
+    lines = [
+        "# SentinelForge Cyber Fusion Incident Report",
+        f"\n**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}",
+        f"**Correlated Incidents:** {len(incidents)}",
+        f"**Queued Response Actions:** {len(actions)}\n",
+        "---\n",
+    ]
+    for inc in incidents:
+        lines += [
+            f"## [{inc.priority}] {inc.incident_id} — {inc.title}",
+            f"- **Risk Score:** {inc.risk_score}/100",
+            f"- **Entities:** {', '.join(inc.primary_entities)}",
+            f"- **Affected Hosts/Planes:** {', '.join(inc.affected_hosts)}",
+            f"- **MITRE ATT&CK:** {', '.join(inc.mitre_techniques) if inc.mitre_techniques else 'None'}",
+            f"\n### Evidence-Cited Attack Chain\n{inc.attack_chain_summary}",
+            "\n### Copilot Recommended Investigation Steps",
+        ]
+        for step in inc.recommended_steps:
+            lines.append(f"- {step}")
+        inc_actions = [a for a in actions if a.incident_id == inc.incident_id]
+        if inc_actions:
+            lines.append("\n### Approval-Gated Response Queue")
+            for act in inc_actions:
+                lines.append(f"- `{act.action_id}` **{act.action_type}** -> `{act.target}` (`{act.status}`) — {act.justification}")
+        lines.append("\n---\n")
+    return "\n".join(lines)

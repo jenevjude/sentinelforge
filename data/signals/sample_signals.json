@@ -1,0 +1,86 @@
+[
+  {
+    "signal_id": "sig-edr-001",
+    "source": "edr",
+    "timestamp": "2024-01-15T08:12:00Z",
+    "entity_type": "user",
+    "entity_id": "user:alice@corp.com",
+    "host": "WORKSTATION-42",
+    "event_type": "suspicious_login",
+    "details": {"location": "RU", "usual_location": "US", "mfa_used": false, "login_time": "03:12 UTC"},
+    "severity": "HIGH",
+    "mitre_technique": "T1078"
+  },
+  {
+    "signal_id": "sig-edr-002",
+    "source": "edr",
+    "timestamp": "2024-01-15T08:14:30Z",
+    "entity_type": "process",
+    "entity_id": "process:lsass.exe",
+    "host": "WORKSTATION-42",
+    "event_type": "credential_dumping_attempt",
+    "details": {"parent_process": "cmd.exe", "command_line": "procdump -ma lsass.exe", "user": "alice"},
+    "severity": "CRITICAL",
+    "mitre_technique": "T1003"
+  },
+  {
+    "signal_id": "sig-cloud-001",
+    "source": "cloud",
+    "timestamp": "2024-01-15T08:17:00Z",
+    "entity_type": "user",
+    "entity_id": "user:alice@corp.com",
+    "host": "aws-console",
+    "event_type": "privilege_escalation",
+    "details": {"action": "iam:AttachUserPolicy", "policy": "AdministratorAccess", "target_user": "alice", "region": "us-east-1"},
+    "severity": "CRITICAL",
+    "mitre_technique": "T1078.004"
+  },
+  {
+    "signal_id": "sig-cloud-002",
+    "source": "cloud",
+    "timestamp": "2024-01-15T09:05:00Z",
+    "entity_type": "resource",
+    "entity_id": "resource:s3://corp-secrets-bucket",
+    "host": "aws-s3",
+    "event_type": "mass_data_access",
+    "details": {"action": "s3:GetObject", "object_count": 1842, "user": "alice", "ip": "185.220.101.45"},
+    "severity": "CRITICAL",
+    "mitre_technique": "T1530"
+  },
+  {
+    "signal_id": "sig-identity-001",
+    "source": "identity",
+    "timestamp": "2024-01-15T08:13:00Z",
+    "entity_type": "user",
+    "entity_id": "user:alice@corp.com",
+    "host": "idp-okta",
+    "event_type": "session_anomaly",
+    "details": {"concurrent_sessions": 3, "new_device": true, "device_id": "device-unknown-001"},
+    "severity": "MEDIUM",
+    "mitre_technique": "T1550"
+  },
+  {
+    "signal_id": "sig-vuln-001",
+    "source": "vulnerability",
+    "timestamp": "2024-01-14T00:00:00Z",
+    "entity_type": "host",
+    "entity_id": "host:WORKSTATION-42",
+    "host": "WORKSTATION-42",
+    "event_type": "critical_vulnerability",
+    "details": {"cve": "CVE-2023-23397", "cvss": 9.8, "patch_status": "unpatched", "product": "Microsoft Outlook"},
+    "severity": "CRITICAL",
+    "mitre_technique": "T1566"
+  },
+  {
+    "signal_id": "sig-edr-003",
+    "source": "edr",
+    "timestamp": "2024-01-15T07:50:00Z",
+    "entity_type": "user",
+    "entity_id": "user:bob@corp.com",
+    "host": "WORKSTATION-07",
+    "event_type": "normal_login",
+    "details": {"location": "US", "mfa_used": true},
+    "severity": "INFO",
+    "mitre_technique": null
+  }
+]
