@@ -1,5 +1,5 @@
 """Evidence-grounded investigation copilot."""
-from typing import Dict, List
+from typing import Any, Dict, List
 from ..models import SecuritySignal
 from .tactics import order_tactic_progression, tactic_for_signal
 
@@ -82,3 +82,39 @@ def recommend_steps(signals: List[SecuritySignal], techniques: List[str]) -> Lis
     if not steps:
         steps.append("Review raw signal evidence and confirm whether activity matches authorized baseline.")
     return steps
+
+
+def build_evidence_table(signals: List[SecuritySignal]) -> List[Dict[str, Any]]:
+    """Build structured evidence rows linking each claim to its signal_id and raw fields."""
+    rows: List[Dict[str, Any]] = []
+    for sig in sorted(signals, key=lambda s: s.timestamp):
+        rows.append(
+            {
+                "signal_id": sig.signal_id,
+                "timestamp": sig.timestamp,
+                "source": sig.source,
+                "actor": sig.actor_key,
+                "host": sig.host,
+                "event_type": sig.event_type,
+                "severity": sig.severity,
+                "mitre_technique": sig.mitre_technique or "-",
+                "raw_fields": dict(sig.details),
+            }
+        )
+    return rows
+
+
+def render_evidence_markdown_table(signals: List[SecuritySignal]) -> str:
+    """Render a Markdown evidence table linking each signal claim to raw telemetry fields."""
+    rows = build_evidence_table(signals)
+    lines = [
+        "| Signal ID | Timestamp | Source | Host | Event | Technique | Raw Fields |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        raw_summary = ", ".join(f"{k}={v}" for k, v in sorted(r["raw_fields"].items())) or "-"
+        lines.append(
+            f"| `{r['signal_id']}` | {r['timestamp']} | {r['source']} | {r['host']} | "
+            f"{r['event_type']} ({r['severity']}) | {r['mitre_technique']} | {raw_summary} |"
+        )
+    return "\n".join(lines)

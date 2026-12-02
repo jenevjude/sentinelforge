@@ -2,6 +2,7 @@
 import json
 from datetime import datetime, timezone
 from typing import List
+from ..copilot.advisor import build_evidence_table, render_evidence_markdown_table
 from ..models import AuditEntry, Incident, ResponseAction
 
 
@@ -20,6 +21,7 @@ def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log:
                 "mitre_techniques": inc.mitre_techniques,
                 "attack_chain_summary": inc.attack_chain_summary,
                 "recommended_steps": inc.recommended_steps,
+                "evidence_table": build_evidence_table(inc.signals),
                 "signal_ids": [s.signal_id for s in inc.signals],
             }
             for inc in incidents
@@ -56,6 +58,8 @@ def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str
             f"- **Affected Hosts/Planes:** {', '.join(inc.affected_hosts)}",
             f"- **MITRE ATT&CK:** {', '.join(inc.mitre_techniques) if inc.mitre_techniques else 'None'}",
             f"\n### Evidence-Cited Attack Chain\n{inc.attack_chain_summary}",
+            "\n### Structured Evidence Table",
+            render_evidence_markdown_table(inc.signals),
             "\n### Copilot Recommended Investigation Steps",
         ]
         for step in inc.recommended_steps:
