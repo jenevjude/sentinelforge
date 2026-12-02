@@ -3,55 +3,55 @@
 42 incremental engineering milestones across 6 phases.
 
 ## Phase 1 — Ingestion & Schema Hardening
-1. Add JSONL streaming signal ingestion for high-volume SOC feeds.
-2. Add strict signal schema validation with structured error diagnostics.
-3. Support STIX 2.1 threat-intelligence indicator signal normalization.
-4. Add configurable entity-alias resolution (email, SAMAccountName, ARN mapping).
-5. Add deduplication of repeated identical alerts within a configurable cooldown window.
-6. Add YAML/JSON asset inventory loader for per-host and per-bucket criticality weights.
-7. Add CLI `--min-severity` and `--window-hours` flags.
+- [x] 1. Add JSONL streaming signal ingestion for high-volume SOC feeds.
+- [x] 2. Add strict signal schema validation with structured error diagnostics.
+- [x] 3. Support STIX 2.1 threat-intelligence indicator signal normalization.
+- [x] 4. Add configurable entity-alias resolution (email, SAMAccountName, ARN mapping).
+- [x] 5. Add deduplication of repeated identical alerts within a configurable cooldown window.
+- [x] 6. Add YAML/JSON asset inventory loader for per-host and per-bucket criticality weights.
+- [x] 7. Add CLI `--min-severity` and `--window-hours` flags.
 
 ## Phase 2 — Correlation & Graph Intelligence
-8. Upgrade correlation to weighted graph clustering with configurable edge decay.
-9. Detect lateral-movement chains across source-IP to destination-host pivots.
-10. Add MITRE ATT&CK tactic progression ordering (Initial Access -> Credential Access -> PrivEsc -> Exfil).
-11. Support sliding-window correlation across multi-day slow-and-low campaigns.
-12. Add automated false-positive suppression rules for approved maintenance windows.
-13. Export incident entity graphs as Mermaid and Graphviz DOT diagrams.
-14. Add incident merging when late-arriving signals link two open cases.
+- [x] 8. Upgrade correlation to weighted graph clustering with configurable edge decay.
+- [x] 9. Detect lateral-movement chains across source-IP to destination-host pivots.
+- [x] 10. Add MITRE ATT&CK tactic progression ordering (Initial Access -> Credential Access -> PrivEsc -> Exfil).
+- [x] 11. Support sliding-window correlation across multi-day slow-and-low campaigns.
+- [x] 12. Add automated false-positive suppression rules for approved maintenance windows.
+- [x] 13. Export incident entity graphs as Mermaid and Graphviz DOT diagrams.
+- [x] 14. Add incident merging when late-arriving signals link two open cases.
 
 ## Phase 3 — Business Risk & Prioritization
-15. Incorporate CVE EPSS/KEV boost into host risk scoring.
-16. Factor data-classification tags (PII/PCI/Secret) into blast-radius multipliers.
-17. Add SLA countdown timers per priority tier (`P1=15m`, `P2=1h`, `P3=24h`).
-18. Add historical risk trend tracking across incident snapshots.
-19. Support custom scoring weights via TOML/JSON policy file.
-20. Add confidence scoring based on multi-source corroboration count.
-21. Implement suppression expiry auditing for accepted-risk overrides.
+- [x] 15. Incorporate CVE EPSS/KEV boost into host risk scoring.
+- [x] 16. Factor data-classification tags (PII/PCI/Secret) into blast-radius multipliers.
+- [x] 17. Add SLA countdown timers per priority tier (`P1=15m`, `P2=1h`, `P3=24h`).
+- [x] 18. Add historical risk trend tracking across incident snapshots.
+- [x] 19. Support custom scoring weights via TOML/JSON policy file.
+- [x] 20. Add confidence scoring based on multi-source corroboration count.
+- [x] 21. Implement suppression expiry auditing for accepted-risk overrides.
 
 ## Phase 4 — Evidence-Grounded Copilot & Playbooks
-22. Add per-technique analyst investigation checklists mapped to ATT&CK IDs.
-23. Generate structured evidence tables linking every claim to `signal_id` and raw fields.
-24. Support Markdown playbook templates triggered by incident kill-chain stage.
-25. Add "what-if" containment impact preview before analyst approval.
-26. Add natural-language executive incident brief generator.
-27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).
-28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
+- [x] 22. Add per-technique analyst investigation checklists mapped to ATT&CK IDs.
+- [x] 23. Generate structured evidence tables linking every claim to `signal_id` and raw fields.
+- [ ] 24. Support Markdown playbook templates triggered by incident kill-chain stage.
+- [ ] 25. Add "what-if" containment impact preview before analyst approval.
+- [ ] 26. Add natural-language executive incident brief generator.
+- [ ] 27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).
+- [ ] 28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
 
 ## Phase 5 — Approval Gate & Response Adapters
-29. Persist `ResponseGate` queue and tamper-evident hash-chained audit log to JSONL/SQLite.
-30. Add dual-control (two-person approval) requirement for high-impact actions like `revoke_iam_policy`.
-31. Add dry-run / rollback plan metadata for every proposed response action.
-32. Implement pluggable response adapter interface (EDR, IdP, Cloud IAM, Firewall stubs).
-33. Add SLA escalation alerts for unapproved `P1` actions past threshold.
-34. Add cryptographic SHA-256 hash chaining on `AuditEntry` records with integrity verifier CLI.
-35. Support JSON-RPC/Webhook export for SOAR integration.
+- [ ] 29. Persist `ResponseGate` queue and tamper-evident hash-chained audit log to JSONL/SQLite.
+- [ ] 30. Add dual-control (two-person approval) requirement for high-impact actions like `revoke_iam_policy`.
+- [ ] 31. Add dry-run / rollback plan metadata for every proposed response action.
+- [ ] 32. Implement pluggable response adapter interface (EDR, IdP, Cloud IAM, Firewall stubs).
+- [ ] 33. Add SLA escalation alerts for unapproved `P1` actions past threshold.
+- [ ] 34. Add cryptographic SHA-256 hash chaining on `AuditEntry` records with integrity verifier CLI.
+- [ ] 35. Support JSON-RPC/Webhook export for SOAR integration.
 
 ## Phase 6 — CI/CD, Observability & Benchmarks
-36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.
-37. Add HTML interactive case-management dashboard export (zero external JS dependencies).
-38. Add synthetic 10,000-signal performance benchmark test (`<2s` correlation gate).
-39. Add property-based / fuzz tests for malformed timestamps and missing entity keys.
-40. Add GitHub Actions CI workflow running unit tests and lint checks on push.
-41. Add multi-case batch correlation command with cross-case actor tracking.
-42. Publish full architecture & deployment documentation under `docs/`.
+- [ ] 36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.
+- [ ] 37. Add HTML interactive case-management dashboard export (zero external JS dependencies).
+- [ ] 38. Add synthetic 10,000-signal performance benchmark test (`<2s` correlation gate).
+- [ ] 39. Add property-based / fuzz tests for malformed timestamps and missing entity keys.
+- [ ] 40. Add GitHub Actions CI workflow running unit tests and lint checks on push.
+- [ ] 41. Add multi-case batch correlation command with cross-case actor tracking.
+- [ ] 42. Publish full architecture & deployment documentation under `docs/`.

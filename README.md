@@ -44,16 +44,37 @@ sentinelforge/
 │   └── sentinelforge/
 │       ├── __init__.py
 │       ├── models.py                # SecuritySignal, Incident, ResponseAction, AuditEntry
-│       ├── ingestor/loader.py       # Multi-source JSON signal loader & normalizer
-│       ├── correlation/engine.py    # Connected-components entity/host correlation
-│       ├── scoring/risk.py          # Business risk scoring & P1-P4 prioritization
-│       ├── copilot/advisor.py       # Attack-chain reconstruction & analyst steps
+│       ├── ingestor/
+│       │   ├── loader.py            # JSON array & JSONL/NDJSON streaming signal loader
+│       │   ├── validator.py         # Strict schema validation & structured diagnostics
+│       │   ├── stix.py              # STIX 2.1 indicator bundle normalizer
+│       │   ├── aliases.py           # Email / SAMAccountName / IAM ARN alias resolver
+│       │   ├── dedup.py             # Cooldown-window alert deduplication
+│       │   └── inventory.py         # JSON/YAML host & bucket criticality loader
+│       ├── correlation/
+│       │   ├── engine.py            # Weighted decay graph, sliding-window & case merge
+│       │   ├── lateral.py           # Source-IP to destination-host lateral movement hops
+│       │   └── suppression.py       # Maintenance-window rules & expiry auditing
+│       ├── scoring/
+│       │   ├── risk.py              # Risk scoring, EPSS/KEV, data-class & confidence
+│       │   ├── policy.py            # Custom TOML/JSON scoring policy loader
+│       │   ├── sla.py               # Priority-tier SLA countdown timers
+│       │   └── trends.py            # Historical incident risk snapshot tracker
+│       ├── copilot/
+│       │   ├── advisor.py           # Attack-chain, ATT&CK checklists & evidence tables
+│       │   └── tactics.py           # MITRE ATT&CK kill-chain tactic progression
 │       ├── response/gate.py         # Human approval gate & audit logger
-│       ├── reporter/report.py       # Markdown & JSON report exporters
+│       ├── reporter/
+│       │   ├── report.py            # Markdown & JSON report exporters
+│       │   └── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
 │       └── cli.py                   # CLI entrypoint
 ├── tests/
 │   ├── __init__.py
-│   └── test_sentinelforge.py        # End-to-end unit & integration test suite
+│   ├── test_sentinelforge.py        # End-to-end unit & integration test suite
+│   ├── test_phase1_ingestion.py     # Ingestion, validation, STIX, aliases, dedup, CLI tests
+│   ├── test_phase2_correlation.py   # Weighted graph, lateral, tactics, suppression, DOT/Mermaid
+│   ├── test_phase3_risk.py          # EPSS/KEV, classification, SLA, trends, policy, confidence
+│   └── test_phase4_copilot.py       # ATT&CK checklists & structured evidence table tests
 ├── .gitignore
 ├── README.md
 └── ROADMAP.md                       # 42-milestone upgrade backlog
@@ -72,8 +93,8 @@ cd sentinelforge
 # Generate a Markdown cyber fusion report
 py -m src.sentinelforge.cli --signals data/signals/sample_signals.json
 
-# Export structured JSON
-py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format json --output incident_report.json
+# Export structured JSON with strict validation and custom policy thresholds
+py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --min-severity MEDIUM --window-hours 48 --format json --output incident_report.json
 ```
 
 ---
