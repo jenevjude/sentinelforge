@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.copilot.tactics import order_tactic_progression
-from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_signals
+from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_signals, correlate_sliding_window
 from src.sentinelforge.correlation.lateral import detect_lateral_movement
 from src.sentinelforge.models import SecuritySignal
 
@@ -79,6 +79,17 @@ class TestCorrelationPhase2(unittest.TestCase):
         ]
         ordered = order_tactic_progression(signals)
         self.assertEqual(ordered, ["Initial Access", "Privilege Escalation", "Credential Access", "Collection"])
+
+    def test_sliding_window_correlates_slow_and_low_multiday_campaign(self):
+        signals = [
+            SecuritySignal("sl-1", "edr", "2025-01-01T09:00:00Z", "user", "user:alice", "WS-1", "suspicious_login", "MEDIUM", "T1078"),
+            SecuritySignal("sl-2", "edr", "2025-01-02T18:00:00Z", "user", "user:alice", "WS-1", "credential_dumping_attempt", "HIGH", "T1003"),
+            SecuritySignal("sl-3", "cloud", "2025-01-04T06:00:00Z", "user", "user:alice", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+            SecuritySignal("sl-4", "cloud", "2025-01-05T18:00:00Z", "resource", "s3", "aws-s3", "mass_data_access", "CRITICAL", "T1530", {"user": "alice"}),
+        ]
+        incidents = correlate_sliding_window(signals, hop_hours=40.0, max_campaign_days=7.0)
+        self.assertEqual(len(incidents), 1)
+        self.assertEqual(len(incidents[0].signals), 4)
 
 
 if __name__ == "__main__":

@@ -85,6 +85,44 @@ def _connected_components(
     return clusters
 
 
+def _build_incidents_from_clusters(
+    clusters: List[List[SecuritySignal]],
+    asset_criticality: Dict[str, float] | None,
+    min_severity: str,
+) -> List[Incident]:
+    sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
+    threshold = sev_rank.get(min_severity.upper(), 2)
+    incidents: List[Incident] = []
+    idx = 1
+    for cluster in clusters:
+        if max(sev_rank.get(s.severity, 0) for s in cluster) < threshold:
+            continue
+        entities = sorted({s.actor_key for s in cluster})
+        hosts = sorted({s.host for s in cluster})
+        techniques = sorted({s.mitre_technique for s in cluster if s.mitre_technique})
+        score = score_incident(cluster, asset_criticality or {})
+        sources = sorted({s.source for s in cluster})
+        incidents.append(
+            Incident(
+                incident_id=f"INC-{idx:04d}",
+                title=(
+                    f"Multi-stage activity across {', '.join(sources)} "
+                    f"({len(cluster)} signals, {len(techniques)} ATT&CK techniques)"
+                ),
+                primary_entities=entities,
+                affected_hosts=hosts,
+                signals=cluster,
+                mitre_techniques=techniques,
+                risk_score=score,
+                priority=priority_from_score(score),
+                attack_chain_summary=build_attack_chain(cluster),
+                recommended_steps=recommend_steps(cluster, techniques),
+            )
+        )
+        idx += 1
+    return sorted(incidents, key=lambda inc: inc.risk_score, reverse=True)
+
+
 def correlate_signals(
     signals: List[SecuritySignal],
     asset_criticality: Dict[str, float] | None = None,
@@ -94,48 +132,47 @@ def correlate_signals(
     min_edge_weight: float = 0.15,
 ) -> List[Incident]:
     """Correlate signals into prioritized Incidents, filtering out standalone INFO noise."""
-    sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
-    threshold = sev_rank.get(min_severity.upper(), 2)
-
-    incidents: List[Incident] = []
     clusters = _connected_components(
         signals,
         window_hours=window_hours,
         half_life_hours=half_life_hours,
         min_edge_weight=min_edge_weight,
     )
-    idx = 1
-    for cluster in clusters:
-        max_sev = max(sev_rank.get(s.severity, 0) for s in cluster)
-        if max_sev < threshold:
-            continue
+    return _build_incidents_from_clusters(clusters, asset_criticality, min_severity)
 
-        entities = sorted({s.actor_key for s in cluster})
-        hosts = sorted({s.host for s in cluster})
-        techniques = sorted({s.mitre_technique for s in cluster if s.mitre_technique})
-        score = score_incident(cluster, asset_criticality or {})
-        priority = priority_from_score(score)
-        chain = build_attack_chain(cluster)
-        steps = recommend_steps(cluster, techniques)
-        sources = sorted({s.source for s in cluster})
-        title = (
-            f"Multi-stage activity across {', '.join(sources)} "
-            f"({len(cluster)} signals, {len(techniques)} ATT&CK techniques)"
-        )
-        incidents.append(
-            Incident(
-                incident_id=f"INC-{idx:04d}",
-                title=title,
-                primary_entities=entities,
-                affected_hosts=hosts,
-                signals=cluster,
-                mitre_techniques=techniques,
-                risk_score=score,
-                priority=priority,
-                attack_chain_summary=chain,
-                recommended_steps=steps,
-            )
-        )
-        idx += 1
 
-    return sorted(incidents, key=lambda inc: inc.risk_score, reverse=True)
+def correlate_sliding_window(
+    signals: List[SecuritySignal],
+    asset_criticality: Dict[str, float] | None = None,
+    min_severity: str = "MEDIUM",
+    hop_hours: float = 48.0,
+    max_campaign_days: float = 14.0,
+) -> List[Incident]:
+    """Correlate slow-and-low multi-day campaigns where consecutive hops fall within hop_hours."""
+    if not signals:
+        return []
+    ordered = sorted(signals, key=lambda s: s.timestamp)
+    max_span_hours = max_campaign_days * 24.0
+
+    groups: List[List[SecuritySignal]] = []
+    for sig in ordered:
+        sig_ts = _parse_ts(sig.timestamp)
+        placed = False
+        for grp in groups:
+            first_ts = _parse_ts(grp[0].timestamp)
+            if (sig_ts - first_ts).total_seconds() / 3600.0 > max_span_hours:
+                continue
+            for member in reversed(grp):
+                dt = (sig_ts - _parse_ts(member.timestamp)).total_seconds() / 3600.0
+                if dt > hop_hours:
+                    break
+                if compute_edge_weight(member, sig, window_hours=hop_hours, half_life_hours=hop_hours) > 0.0:
+                    grp.append(sig)
+                    placed = True
+                    break
+            if placed:
+                break
+        if not placed:
+            groups.append([sig])
+
+    return _build_incidents_from_clusters(groups, asset_criticality, min_severity)
