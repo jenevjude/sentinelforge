@@ -6,6 +6,7 @@ from typing import Dict, List, Set
 from ..models import Incident, SecuritySignal
 from ..scoring.risk import score_incident, priority_from_score
 from ..copilot.advisor import build_attack_chain, recommend_steps
+from .lateral import extract_source_ip
 
 CLOUD_CONTROL_PLANES = {"aws-console", "aws-s3", "idp-okta"}
 
@@ -27,7 +28,9 @@ def compute_edge_weight(
 
     same_actor = s1.actor_key.startswith("user:") and s1.actor_key == s2.actor_key
     same_host = s1.host not in CLOUD_CONTROL_PLANES and s1.host == s2.host
-    if not (same_actor or same_host):
+    ip1, ip2 = extract_source_ip(s1), extract_source_ip(s2)
+    same_ip = bool(ip1 and ip1 == ip2)
+    if not (same_actor or same_host or same_ip):
         return 0.0
 
     base = 0.0
@@ -35,6 +38,8 @@ def compute_edge_weight(
         base += 0.65
     if same_host:
         base += 0.55
+    if same_ip:
+        base += 0.50
     base = min(1.0, base)
     decay = 0.5 ** (dt_hours / max(half_life_hours, 1e-6))
     return round(base * decay, 4)
