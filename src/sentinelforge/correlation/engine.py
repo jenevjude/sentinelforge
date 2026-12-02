@@ -176,3 +176,40 @@ def correlate_sliding_window(
             groups.append([sig])
 
     return _build_incidents_from_clusters(groups, asset_criticality, min_severity)
+
+
+def merge_late_signals(
+    open_incidents: List[Incident],
+    late_signals: List[SecuritySignal],
+    asset_criticality: Dict[str, float] | None = None,
+    min_severity: str = "MEDIUM",
+    window_hours: float = 48.0,
+) -> List[Incident]:
+    """Re-correlate open incidents with late-arriving signals so bridging signals merge linked cases."""
+    combined: List[SecuritySignal] = []
+    seen_ids: Set[str] = set()
+    origin_by_sig: Dict[str, str] = {}
+
+    for inc in open_incidents:
+        for sig in inc.signals:
+            if sig.signal_id not in seen_ids:
+                seen_ids.add(sig.signal_id)
+                combined.append(sig)
+                origin_by_sig[sig.signal_id] = inc.incident_id
+
+    for sig in late_signals:
+        if sig.signal_id not in seen_ids:
+            seen_ids.add(sig.signal_id)
+            combined.append(sig)
+
+    merged = correlate_signals(
+        combined,
+        asset_criticality=asset_criticality,
+        min_severity=min_severity,
+        window_hours=window_hours,
+    )
+    for inc in merged:
+        prior_ids = sorted({origin_by_sig[s.signal_id] for s in inc.signals if s.signal_id in origin_by_sig})
+        if prior_ids:
+            inc.incident_id = prior_ids[0]
+    return merged

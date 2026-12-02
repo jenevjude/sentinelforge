@@ -5,7 +5,12 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.copilot.tactics import order_tactic_progression
-from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_signals, correlate_sliding_window
+from src.sentinelforge.correlation.engine import (
+    compute_edge_weight,
+    correlate_signals,
+    correlate_sliding_window,
+    merge_late_signals,
+)
 from src.sentinelforge.correlation.lateral import detect_lateral_movement
 from src.sentinelforge.correlation.suppression import MaintenanceWindowRule, apply_suppression_rules
 from src.sentinelforge.models import SecuritySignal
@@ -122,6 +127,20 @@ class TestCorrelationPhase2(unittest.TestCase):
         self.assertIn("T1078.004", mermaid)
         self.assertIn(f'digraph "{inc.incident_id}"', dot)
         self.assertIn("->", dot)
+
+    def test_merge_late_signals_bridges_two_open_incidents(self):
+        # Case A: host WS-10 (no user); Case B: user alice on aws-console
+        s_host = SecuritySignal("b1", "edr", "2025-01-01T00:00:00Z", "host", "host:WS-10", "WS-10", "credential_dumping_attempt", "CRITICAL", "T1003")
+        s_cloud = SecuritySignal("b2", "cloud", "2025-01-01T00:10:00Z", "user", "user:alice", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004")
+        open_cases = correlate_signals([s_host, s_cloud])
+        self.assertEqual(len(open_cases), 2)
+
+        # Late-arriving EDR login on WS-10 by user:alice bridges Case A and Case B
+        s_bridge = SecuritySignal("b3", "edr", "2025-01-01T00:02:00Z", "user", "user:alice", "WS-10", "suspicious_login", "HIGH", "T1078")
+        merged = merge_late_signals(open_cases, [s_bridge])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(len(merged[0].signals), 3)
+        self.assertEqual(merged[0].incident_id, "INC-0001")
 
 
 if __name__ == "__main__":
