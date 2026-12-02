@@ -9,6 +9,7 @@ from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
 from src.sentinelforge.scoring.policy import load_scoring_policy
 from src.sentinelforge.scoring.risk import (
+    compute_confidence_score,
     compute_cve_exposure_boost,
     compute_data_classification_multiplier,
     priority_from_score,
@@ -125,6 +126,17 @@ class TestRiskPhase3(unittest.TestCase):
             self.assertEqual(priority_from_score(75.0, policy=policy), "P1")
         finally:
             os.unlink(toml_path)
+
+    def test_confidence_score_increases_with_multi_source_corroboration(self):
+        single = [SecuritySignal("c1", "edr", "2025-01-01T00:00:00Z", "user", "user:a", "WS-1", "login", "MEDIUM", "T1078")]
+        multi = single + [
+            SecuritySignal("c2", "identity", "2025-01-01T00:01:00Z", "user", "user:a", "idp-okta", "session_anomaly", "HIGH", "T1550"),
+            SecuritySignal("c3", "cloud", "2025-01-01T00:02:00Z", "user", "user:a", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+            SecuritySignal("c4", "threat_intel", "2025-01-01T00:03:00Z", "user", "user:a", "WS-1", "threat_intel_indicator", "HIGH", "T1071"),
+        ]
+        self.assertEqual(compute_confidence_score([]), 0.0)
+        self.assertGreater(compute_confidence_score(multi), compute_confidence_score(single))
+        self.assertGreaterEqual(compute_confidence_score(multi), 0.9)
 
 
 if __name__ == "__main__":

@@ -121,3 +121,17 @@ def priority_from_score(score: float, policy: Optional[ScoringPolicy] = None) ->
     if score >= active_policy.p3_threshold:
         return "P3"
     return "P4"
+
+
+def compute_confidence_score(signals: List[SecuritySignal]) -> float:
+    """Compute bounded [0.0, 1.0] incident confidence from multi-source corroboration."""
+    if not signals:
+        return 0.0
+    unique_sources = len({s.source for s in signals})
+    unique_techniques = len({s.mitre_technique for s in signals if s.mitre_technique})
+    has_high_sev = any(s.severity in {"CRITICAL", "HIGH"} for s in signals)
+
+    score = 0.25 + min(unique_sources, 4) * 0.15 + min(len(signals), 5) * 0.02 + min(unique_techniques, 3) * 0.03
+    if not has_high_sev:
+        score *= 0.75
+    return round(min(1.0, score), 2)
