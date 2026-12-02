@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.dedup import deduplicate_with_stats
+from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals, stream_signals
 from src.sentinelforge.ingestor.stix import normalize_stix_bundle
 from src.sentinelforge.ingestor.validator import SignalValidationError
@@ -156,6 +157,35 @@ class TestIngestionPhase1(unittest.TestCase):
         self.assertEqual([s.signal_id for s in kept], ["d1", "d3"])
         self.assertEqual(suppressed, 1)
         self.assertEqual(kept[0].details.get("suppressed_duplicates"), 1)
+
+    def test_load_asset_inventory_supports_json_and_yaml(self):
+        yaml_body = (
+            "# Criticality weights\n"
+            "hosts:\n"
+            "  WORKSTATION-42: 1.25\n"
+            "  DC-01: 1.5\n"
+            "buckets:\n"
+            "  aws-s3: 1.4\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp_y:
+            tmp_y.write(yaml_body)
+            yaml_path = tmp_y.name
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tmp_j:
+            json.dump({"hosts": {"WORKSTATION-42": 1.3}, "aws-s3": 1.2}, tmp_j)
+            json_path = tmp_j.name
+
+        try:
+            y_weights = load_asset_inventory(yaml_path)
+            j_weights = load_asset_inventory(json_path)
+            self.assertEqual(y_weights["WORKSTATION-42"], 1.25)
+            self.assertEqual(y_weights["DC-01"], 1.5)
+            self.assertEqual(y_weights["aws-s3"], 1.4)
+            self.assertEqual(j_weights["WORKSTATION-42"], 1.3)
+            self.assertEqual(j_weights["aws-s3"], 1.2)
+        finally:
+            os.unlink(yaml_path)
+            os.unlink(json_path)
 
 
 if __name__ == "__main__":
