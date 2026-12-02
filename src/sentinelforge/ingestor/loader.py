@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Iterator, List
 from ..models import SecuritySignal
+from .stix import normalize_stix_bundle
 from .validator import SignalValidationError, ValidationDiagnostic, validate_signal_record
 
 VALID_SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}
@@ -47,6 +48,10 @@ def stream_signals(path: str, strict: bool = False) -> Iterator[SecuritySignal]:
 
     with open(file_path, "r", encoding="utf-8") as fh:
         raw_items = json.load(fh)
+    if isinstance(raw_items, dict) and raw_items.get("type") == "bundle":
+        for sig in normalize_stix_bundle(raw_items):
+            yield sig
+        return
     if strict:
         all_errors: List[ValidationDiagnostic] = []
         for idx, item in enumerate(raw_items):

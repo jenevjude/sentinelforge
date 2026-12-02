@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.ingestor.loader import load_signals, stream_signals
+from src.sentinelforge.ingestor.stix import normalize_stix_bundle
 from src.sentinelforge.ingestor.validator import SignalValidationError
 
 
@@ -73,6 +74,31 @@ class TestIngestionPhase1(unittest.TestCase):
             self.assertEqual(fields, {"source", "timestamp", "severity", "details"})
         finally:
             os.unlink(tmp_path)
+
+    def test_stix_bundle_normalizes_indicators(self):
+        bundle = {
+            "type": "bundle",
+            "id": "bundle--1111",
+            "objects": [
+                {
+                    "type": "indicator",
+                    "id": "indicator--2222",
+                    "name": "Tor Exit Exfil Node",
+                    "pattern": "[ipv4-addr:value = '185.220.101.45']",
+                    "valid_from": "2024-01-15T08:00:00Z",
+                    "confidence": 90,
+                    "indicator_types": ["malicious-activity"],
+                    "external_references": [{"source_name": "mitre-attack", "external_id": "T1071"}],
+                },
+                {"type": "malware", "id": "malware--3333", "name": "Ignored non-indicator"},
+            ],
+        }
+        sigs = normalize_stix_bundle(bundle)
+        self.assertEqual(len(sigs), 1)
+        self.assertEqual(sigs[0].source, "threat_intel")
+        self.assertEqual(sigs[0].entity_id, "indicator:ip:185.220.101.45")
+        self.assertEqual(sigs[0].severity, "HIGH")
+        self.assertEqual(sigs[0].mitre_technique, "T1071")
 
 
 if __name__ == "__main__":
