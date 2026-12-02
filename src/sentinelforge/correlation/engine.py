@@ -50,13 +50,14 @@ def correlate_signals(
     signals: List[SecuritySignal],
     asset_criticality: Dict[str, float] | None = None,
     min_severity: str = "MEDIUM",
+    window_hours: float = 48.0,
 ) -> List[Incident]:
     """Correlate signals into prioritized Incidents, filtering out standalone INFO noise."""
     sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
     threshold = sev_rank.get(min_severity.upper(), 2)
 
     incidents: List[Incident] = []
-    clusters = _connected_components(signals)
+    clusters = _connected_components(signals, window_hours=window_hours)
     idx = 1
     for cluster in clusters:
         max_sev = max(sev_rank.get(s.severity, 0) for s in cluster)

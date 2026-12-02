@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.cli import main as cli_main
 from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.dedup import deduplicate_with_stats
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
@@ -186,6 +187,27 @@ class TestIngestionPhase1(unittest.TestCase):
         finally:
             os.unlink(yaml_path)
             os.unlink(json_path)
+
+    def test_cli_min_severity_and_window_hours_flags(self):
+        sample = os.path.join(os.path.dirname(__file__), "..", "data", "signals", "sample_signals.json")
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tmp:
+            out_path = tmp.name
+        try:
+            rc = cli_main([
+                "--signals", sample,
+                "--format", "json",
+                "--min-severity", "INFO",
+                "--window-hours", "1.0",
+                "--strict",
+                "--output", out_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_path, "r", encoding="utf-8") as fh:
+                report = json.load(fh)
+            # With 1h window and INFO included, vuln (24h earlier) and bob's INFO login split out
+            self.assertGreaterEqual(report["incident_count"], 2)
+        finally:
+            os.unlink(out_path)
 
 
 if __name__ == "__main__":
