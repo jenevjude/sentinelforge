@@ -1,30 +1,64 @@
-"""Signal correlation engine — groups multi-source signals into incidents via entity-host graph."""
+"""Signal correlation engine — groups multi-source signals into incidents via weighted entity-host graph."""
 from collections import defaultdict
 from datetime import datetime
+import math
 from typing import Dict, List, Set
 from ..models import Incident, SecuritySignal
 from ..scoring.risk import score_incident, priority_from_score
 from ..copilot.advisor import build_attack_chain, recommend_steps
+
+CLOUD_CONTROL_PLANES = {"aws-console", "aws-s3", "idp-okta"}
 
 
 def _parse_ts(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
-def _connected_components(signals: List[SecuritySignal], window_hours: float = 48.0) -> List[List[SecuritySignal]]:
-    """Cluster signals that share an actor or non-cloud host within the correlation time window."""
+def compute_edge_weight(
+    s1: SecuritySignal,
+    s2: SecuritySignal,
+    window_hours: float = 48.0,
+    half_life_hours: float = 24.0,
+) -> float:
+    """Compute decayed correlation weight in [0, 1] between two signals."""
+    dt_hours = abs((_parse_ts(s1.timestamp) - _parse_ts(s2.timestamp)).total_seconds()) / 3600.0
+    if dt_hours > window_hours:
+        return 0.0
+
+    same_actor = s1.actor_key.startswith("user:") and s1.actor_key == s2.actor_key
+    same_host = s1.host not in CLOUD_CONTROL_PLANES and s1.host == s2.host
+    if not (same_actor or same_host):
+        return 0.0
+
+    base = 0.0
+    if same_actor:
+        base += 0.65
+    if same_host:
+        base += 0.55
+    base = min(1.0, base)
+    decay = 0.5 ** (dt_hours / max(half_life_hours, 1e-6))
+    return round(base * decay, 4)
+
+
+def _connected_components(
+    signals: List[SecuritySignal],
+    window_hours: float = 48.0,
+    half_life_hours: float = 24.0,
+    min_edge_weight: float = 0.15,
+) -> List[List[SecuritySignal]]:
+    """Cluster signals via weighted entity-host graph with exponential temporal edge decay."""
     n = len(signals)
     adj: Dict[int, Set[int]] = defaultdict(set)
 
     for i in range(n):
         for j in range(i + 1, n):
-            s1, s2 = signals[i], signals[j]
-            dt_hours = abs((_parse_ts(s1.timestamp) - _parse_ts(s2.timestamp)).total_seconds()) / 3600.0
-            if dt_hours > window_hours:
-                continue
-            same_actor = s1.actor_key.startswith("user:") and s1.actor_key == s2.actor_key
-            same_host = s1.host not in ("aws-console", "aws-s3", "idp-okta") and s1.host == s2.host
-            if same_actor or same_host:
+            weight = compute_edge_weight(
+                signals[i],
+                signals[j],
+                window_hours=window_hours,
+                half_life_hours=half_life_hours,
+            )
+            if weight >= min_edge_weight:
                 adj[i].add(j)
                 adj[j].add(i)
 
@@ -51,13 +85,20 @@ def correlate_signals(
     asset_criticality: Dict[str, float] | None = None,
     min_severity: str = "MEDIUM",
     window_hours: float = 48.0,
+    half_life_hours: float = 24.0,
+    min_edge_weight: float = 0.15,
 ) -> List[Incident]:
     """Correlate signals into prioritized Incidents, filtering out standalone INFO noise."""
     sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
     threshold = sev_rank.get(min_severity.upper(), 2)
 
     incidents: List[Incident] = []
-    clusters = _connected_components(signals, window_hours=window_hours)
+    clusters = _connected_components(
+        signals,
+        window_hours=window_hours,
+        half_life_hours=half_life_hours,
+        min_edge_weight=min_edge_weight,
+    )
     idx = 1
     for cluster in clusters:
         max_sev = max(sev_rank.get(s.severity, 0) for s in cluster)
