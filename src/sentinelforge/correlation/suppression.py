@@ -1,7 +1,7 @@
 """Automated false-positive suppression rules for approved maintenance windows."""
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import List, Optional, Tuple
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Tuple
 from ..models import SecuritySignal
 
 
@@ -55,3 +55,42 @@ def apply_suppression_rules(
         else:
             remaining.append(sig)
     return remaining, suppressed
+
+
+@dataclass
+class SuppressionExpiryAudit:
+    rule_id: str
+    reason: str
+    status: str               # ACTIVE | EXPIRING_SOON | EXPIRED | NO_EXPIRY
+    expires_at: Optional[str]
+    hours_remaining: Optional[float]
+
+
+def audit_suppression_expiries(
+    rules: List[MaintenanceWindowRule],
+    now_ts: Optional[str] = None,
+    warn_within_hours: float = 48.0,
+) -> Dict[str, List[SuppressionExpiryAudit]]:
+    """Audit accepted-risk suppression rules and classify active, expiring-soon, and expired rules."""
+    now_dt = _parse_ts(now_ts) if now_ts else datetime.now(timezone.utc)
+    report: Dict[str, List[SuppressionExpiryAudit]] = {
+        "ACTIVE": [],
+        "EXPIRING_SOON": [],
+        "EXPIRED": [],
+        "NO_EXPIRY": [],
+    }
+    for rule in rules:
+        if not rule.expires_at:
+            entry = SuppressionExpiryAudit(rule.rule_id, rule.reason, "NO_EXPIRY", None, None)
+            report["NO_EXPIRY"].append(entry)
+            continue
+        exp_dt = _parse_ts(rule.expires_at)
+        hrs = round((exp_dt - now_dt).total_seconds() / 3600.0, 2)
+        if hrs < 0:
+            status = "EXPIRED"
+        elif hrs <= warn_within_hours:
+            status = "EXPIRING_SOON"
+        else:
+            status = "ACTIVE"
+        report[status].append(SuppressionExpiryAudit(rule.rule_id, rule.reason, status, rule.expires_at, hrs))
+    return report

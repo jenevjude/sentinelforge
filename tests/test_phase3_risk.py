@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.correlation.engine import correlate_signals
+from src.sentinelforge.correlation.suppression import MaintenanceWindowRule, audit_suppression_expiries
 from src.sentinelforge.models import SecuritySignal
 from src.sentinelforge.scoring.policy import load_scoring_policy
 from src.sentinelforge.scoring.risk import (
@@ -137,6 +138,19 @@ class TestRiskPhase3(unittest.TestCase):
         self.assertEqual(compute_confidence_score([]), 0.0)
         self.assertGreater(compute_confidence_score(multi), compute_confidence_score(single))
         self.assertGreaterEqual(compute_confidence_score(multi), 0.9)
+
+    def test_suppression_expiry_audit_flags_expired_and_expiring_rules(self):
+        rules = [
+            MaintenanceWindowRule("R-EXP", "Old exception", "2025-01-01T00:00:00Z", "2025-01-31T00:00:00Z", expires_at="2025-01-10T00:00:00Z"),
+            MaintenanceWindowRule("R-SOON", "Expiring exception", "2025-01-01T00:00:00Z", "2025-01-31T00:00:00Z", expires_at="2025-01-13T00:00:00Z"),
+            MaintenanceWindowRule("R-ACT", "Long exception", "2025-01-01T00:00:00Z", "2025-03-01T00:00:00Z", expires_at="2025-02-15T00:00:00Z"),
+            MaintenanceWindowRule("R-NONE", "Permanent lab rule", "2025-01-01T00:00:00Z", "2025-12-31T00:00:00Z"),
+        ]
+        audit = audit_suppression_expiries(rules, now_ts="2025-01-12T00:00:00Z", warn_within_hours=48.0)
+        self.assertEqual([e.rule_id for e in audit["EXPIRED"]], ["R-EXP"])
+        self.assertEqual([e.rule_id for e in audit["EXPIRING_SOON"]], ["R-SOON"])
+        self.assertEqual([e.rule_id for e in audit["ACTIVE"]], ["R-ACT"])
+        self.assertEqual([e.rule_id for e in audit["NO_EXPIRY"]], ["R-NONE"])
 
 
 if __name__ == "__main__":
