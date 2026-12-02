@@ -1,0 +1,52 @@
+"""Phase 1 unit tests for signal ingestion, validation, STIX, aliases, dedup, and inventory."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.ingestor.loader import load_signals, stream_signals
+
+
+class TestIngestionPhase1(unittest.TestCase):
+    def test_stream_and_load_jsonl_signals(self):
+        records = [
+            {
+                "signal_id": "sig-j-2",
+                "source": "edr",
+                "timestamp": "2025-01-01T00:05:00Z",
+                "entity_type": "host",
+                "entity_id": "host:SRV-1",
+                "host": "SRV-1",
+                "event_type": "process_start",
+                "severity": "medium",
+            },
+            {
+                "signal_id": "sig-j-1",
+                "source": "cloud",
+                "timestamp": "2025-01-01T00:01:00Z",
+                "entity_type": "user",
+                "entity_id": "user:bob",
+                "host": "aws-console",
+                "event_type": "api_call",
+                "severity": "INVALID",
+            },
+        ]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as tmp:
+            tmp.write(json.dumps(records[0]) + "\n\n" + json.dumps(records[1]) + "\n")
+            tmp_path = tmp.name
+
+        try:
+            streamed = list(stream_signals(tmp_path))
+            self.assertEqual(len(streamed), 2)
+            loaded = load_signals(tmp_path)
+            self.assertEqual([s.signal_id for s in loaded], ["sig-j-1", "sig-j-2"])
+            self.assertEqual(loaded[0].severity, "INFO")
+            self.assertEqual(loaded[1].severity, "MEDIUM")
+        finally:
+            os.unlink(tmp_path)
+
+
+if __name__ == "__main__":
+    unittest.main()
