@@ -1,14 +1,17 @@
 """Phase 3 unit tests for EPSS/KEV boost, data-classification multipliers, SLA timers, trends, policy, confidence, and expiry audit."""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.scoring.policy import load_scoring_policy
 from src.sentinelforge.scoring.risk import (
     compute_cve_exposure_boost,
     compute_data_classification_multiplier,
+    priority_from_score,
     score_incident,
 )
 from src.sentinelforge.scoring.sla import evaluate_incident_sla
@@ -102,6 +105,26 @@ class TestRiskPhase3(unittest.TestCase):
         self.assertEqual(summary.direction, "ESCALATING")
         self.assertGreater(summary.delta, 0.0)
         self.assertEqual(summary.peak_score, summary.latest_score)
+
+    def test_custom_toml_scoring_policy_overrides_weights_and_thresholds(self):
+        toml_body = (
+            "[severity_weights]\n"
+            "HIGH = 50.0\n"
+            "[thresholds]\n"
+            "p1_threshold = 70.0\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False, encoding="utf-8") as tmp:
+            tmp.write(toml_body)
+            toml_path = tmp.name
+
+        try:
+            policy = load_scoring_policy(toml_path)
+            sig = SecuritySignal("p1", "edr", "2025-01-01T00:00:00Z", "host", "host:WS-1", "WS-1", "login", "HIGH", "T1078")
+            score = score_incident([sig], policy=policy)
+            self.assertEqual(score, 53.0)
+            self.assertEqual(priority_from_score(75.0, policy=policy), "P1")
+        finally:
+            os.unlink(toml_path)
 
 
 if __name__ == "__main__":

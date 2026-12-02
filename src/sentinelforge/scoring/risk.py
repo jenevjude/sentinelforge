@@ -1,6 +1,7 @@
 """Business risk scoring for correlated incidents."""
 from typing import Dict, List, Optional
 from ..models import SecuritySignal
+from .policy import ScoringPolicy
 
 SEVERITY_WEIGHTS = {
     "CRITICAL": 30.0,
@@ -51,6 +52,8 @@ def compute_cve_exposure_boost(
     signals: List[SecuritySignal],
     kev_cves: Optional[set[str]] = None,
     epss_scores: Optional[Dict[str, float]] = None,
+    kev_boost: float = 12.0,
+    epss_scale: float = 10.0,
 ) -> float:
     """Compute risk boost from CISA KEV flags and EPSS exploitation probability scores."""
     kev_set = {c.upper() for c in (kev_cves or set())}
@@ -70,9 +73,9 @@ def compute_cve_exposure_boost(
         seen_cves.add(dedup_key)
 
         if is_kev:
-            boost += 12.0
+            boost += kev_boost
         if epss > 0.0:
-            boost += round(epss * 10.0, 2)
+            boost += round(epss * epss_scale, 2)
     return round(boost, 2)
 
 
@@ -82,27 +85,39 @@ def score_incident(
     kev_cves: Optional[set[str]] = None,
     epss_scores: Optional[Dict[str, float]] = None,
     asset_classifications: Optional[Dict[str, str]] = None,
+    policy: Optional[ScoringPolicy] = None,
 ) -> float:
     """Compute bounded 0-100 risk score combining severity, breadth, CVE boost, classification, and criticality."""
     if not signals:
         return 0.0
+    active_policy = policy or ScoringPolicy()
     criticality_map = asset_criticality or {}
-    base = sum(SEVERITY_WEIGHTS.get(s.severity, 1.0) for s in signals)
+    base = sum(active_policy.severity_weights.get(s.severity, 1.0) for s in signals)
     unique_sources = len({s.source for s in signals})
     unique_techniques = len({s.mitre_technique for s in signals if s.mitre_technique})
-    breadth_bonus = (unique_sources - 1) * 8.0 + unique_techniques * 3.0
-    cve_boost = compute_cve_exposure_boost(signals, kev_cves=kev_cves, epss_scores=epss_scores)
+    breadth_bonus = (
+        (unique_sources - 1) * active_policy.source_breadth_bonus
+        + unique_techniques * active_policy.technique_bonus
+    )
+    cve_boost = compute_cve_exposure_boost(
+        signals,
+        kev_cves=kev_cves,
+        epss_scores=epss_scores,
+        kev_boost=active_policy.kev_boost,
+        epss_scale=active_policy.epss_scale,
+    )
     max_crit = max([criticality_map.get(s.host, 1.0) for s in signals], default=1.0)
     data_mult = compute_data_classification_multiplier(signals, asset_classifications=asset_classifications)
     raw = (base + breadth_bonus + cve_boost) * max_crit * data_mult
     return round(min(100.0, raw), 2)
 
 
-def priority_from_score(score: float) -> str:
-    if score >= 85.0:
+def priority_from_score(score: float, policy: Optional[ScoringPolicy] = None) -> str:
+    active_policy = policy or ScoringPolicy()
+    if score >= active_policy.p1_threshold:
         return "P1"
-    if score >= 60.0:
+    if score >= active_policy.p2_threshold:
         return "P2"
-    if score >= 30.0:
+    if score >= active_policy.p3_threshold:
         return "P3"
     return "P4"
