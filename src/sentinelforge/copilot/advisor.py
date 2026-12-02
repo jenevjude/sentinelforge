@@ -1,6 +1,7 @@
 """Evidence-grounded investigation copilot."""
 from typing import List
 from ..models import SecuritySignal
+from .tactics import order_tactic_progression, tactic_for_signal
 
 TECHNIQUE_NAMES = {
     "T1078": "Valid Accounts",
@@ -13,12 +14,16 @@ TECHNIQUE_NAMES = {
 
 
 def build_attack_chain(signals: List[SecuritySignal]) -> str:
-    """Generate a chronological, evidence-cited attack chain summary."""
+    """Generate a chronological, evidence-cited attack chain summary with ATT&CK tactic progression."""
     ordered = sorted(signals, key=lambda s: s.timestamp)
     parts = []
     for sig in ordered:
-        tech = f" [{sig.mitre_technique}: {TECHNIQUE_NAMES.get(sig.mitre_technique, sig.mitre_technique)}]" if sig.mitre_technique else ""
+        tactic = tactic_for_signal(sig)
+        tech = f" [{sig.mitre_technique}: {TECHNIQUE_NAMES.get(sig.mitre_technique, sig.mitre_technique)} | {tactic}]" if sig.mitre_technique else ""
         parts.append(f"{sig.timestamp} ({sig.source}/{sig.host}) {sig.event_type}{tech} [ref:{sig.signal_id}]")
+    progression = order_tactic_progression(ordered)
+    if progression:
+        return f"Tactic Progression: {' -> '.join(progression)} || " + " -> ".join(parts)
     return " -> ".join(parts)
 
 

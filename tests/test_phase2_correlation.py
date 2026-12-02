@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.copilot.tactics import order_tactic_progression
 from src.sentinelforge.correlation.engine import compute_edge_weight, correlate_signals
 from src.sentinelforge.correlation.lateral import detect_lateral_movement
 from src.sentinelforge.models import SecuritySignal
@@ -68,6 +69,16 @@ class TestCorrelationPhase2(unittest.TestCase):
         incidents = correlate_signals([s1, s2])
         self.assertEqual(len(incidents), 1)
         self.assertEqual(incidents[0].affected_hosts, ["DB-01", "JUMP-01"])
+
+    def test_tactic_progression_orders_kill_chain_stages(self):
+        signals = [
+            SecuritySignal("s1", "cloud", "2025-01-01T02:00:00Z", "resource", "s3", "aws-s3", "mass_data_access", "CRITICAL", "T1530"),
+            SecuritySignal("s2", "edr", "2025-01-01T01:00:00Z", "user", "user:a", "WS-1", "suspicious_login", "HIGH", "T1078"),
+            SecuritySignal("s3", "edr", "2025-01-01T01:20:00Z", "process", "lsass", "WS-1", "credential_dumping_attempt", "CRITICAL", "T1003"),
+            SecuritySignal("s4", "cloud", "2025-01-01T01:30:00Z", "user", "user:a", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+        ]
+        ordered = order_tactic_progression(signals)
+        self.assertEqual(ordered, ["Initial Access", "Privilege Escalation", "Credential Access", "Collection"])
 
 
 if __name__ == "__main__":
