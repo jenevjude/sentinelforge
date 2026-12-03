@@ -32,7 +32,7 @@
 ## Phase 4 — Evidence-Grounded Copilot & Playbooks
 - [x] 22. Add per-technique analyst investigation checklists mapped to ATT&CK IDs.
 - [x] 23. Generate structured evidence tables linking every claim to `signal_id` and raw fields.
-- [ ] 24. Support Markdown playbook templates triggered by incident kill-chain stage.
+- [x] 24. Support Markdown playbook templates triggered by incident kill-chain stage.
 - [ ] 25. Add "what-if" containment impact preview before analyst approval.
 - [ ] 26. Add natural-language executive incident brief generator.
 - [ ] 27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).

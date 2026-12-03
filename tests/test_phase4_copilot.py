@@ -9,6 +9,8 @@ from src.sentinelforge.copilot.advisor import (
     build_investigation_checklist,
     render_evidence_markdown_table,
 )
+from src.sentinelforge.copilot.playbooks import render_playbook_markdown, select_playbooks_for_incident
+from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
 
 
@@ -42,6 +44,19 @@ class TestCopilotPhase4(unittest.TestCase):
         md = render_evidence_markdown_table(sigs)
         self.assertIn("`ev-1`", md)
         self.assertIn("command_line=procdump -ma lsass.exe", md)
+
+    def test_markdown_playbooks_triggered_by_kill_chain_stage(self):
+        sigs = [
+            SecuritySignal("pb1", "edr", "2025-01-01T00:00:00Z", "user", "user:alice", "WS-42", "suspicious_login", "HIGH", "T1078"),
+            SecuritySignal("pb2", "edr", "2025-01-01T00:02:00Z", "process", "process:lsass.exe", "WS-42", "credential_dumping_attempt", "CRITICAL", "T1003", {"user": "alice"}),
+            SecuritySignal("pb3", "cloud", "2025-01-01T00:05:00Z", "user", "user:alice", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+        ]
+        inc = correlate_signals(sigs)[0]
+        selected = select_playbooks_for_incident(inc)
+        self.assertEqual([p.playbook_id for p in selected], ["PB-IA-01", "PB-PE-03", "PB-CA-02"])
+        md = render_playbook_markdown(inc)
+        self.assertIn("[PB-CA-02]", md)
+        self.assertIn("Approval-Gated Containment", md)
 
 
 if __name__ == "__main__":

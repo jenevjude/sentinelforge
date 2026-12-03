@@ -62,6 +62,7 @@ sentinelforge/
 │       │   └── trends.py            # Historical incident risk snapshot tracker
 │       ├── copilot/
 │       │   ├── advisor.py           # Attack-chain, ATT&CK checklists & evidence tables
+│       │   ├── playbooks.py         # Kill-chain stage Markdown playbook templates
 │       │   └── tactics.py           # MITRE ATT&CK kill-chain tactic progression
 │       ├── response/gate.py         # Human approval gate & audit logger
 │       ├── reporter/
