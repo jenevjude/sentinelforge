@@ -12,6 +12,7 @@ from src.sentinelforge.copilot.advisor import (
 from src.sentinelforge.copilot.playbooks import render_playbook_markdown, select_playbooks_for_incident
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.response.impact import preview_containment_impact
 
 
 class TestCopilotPhase4(unittest.TestCase):
@@ -57,6 +58,19 @@ class TestCopilotPhase4(unittest.TestCase):
         md = render_playbook_markdown(inc)
         self.assertIn("[PB-CA-02]", md)
         self.assertIn("Approval-Gated Containment", md)
+
+    def test_what_if_containment_impact_preview_estimates_blast_radius(self):
+        from src.sentinelforge.models import ResponseAction
+
+        sigs = [
+            SecuritySignal("im1", "edr", "2025-01-01T00:00:00Z", "user", "user:alice", "WS-42", "credential_dumping_attempt", "CRITICAL", "T1003"),
+        ]
+        inc = correlate_signals(sigs)[0]
+        action = ResponseAction("ACT-0001", inc.incident_id, "isolate_host", "WS-42", "LSASS dump")
+        preview = preview_containment_impact(action, incident=inc)
+        self.assertEqual(preview.blast_radius, "HIGH")
+        self.assertTrue(preview.reversible)
+        self.assertIn("user:alice", preview.affected_dependencies)
 
 
 if __name__ == "__main__":
