@@ -64,7 +64,9 @@ sentinelforge/
 │       │   ├── advisor.py           # Attack-chain, ATT&CK checklists & evidence tables
 │       │   ├── playbooks.py         # Kill-chain stage Markdown playbook templates
 │       │   └── tactics.py           # MITRE ATT&CK kill-chain tactic progression
-│       ├── response/gate.py         # Human approval gate & audit logger
+│       ├── response/
+│       │   ├── gate.py              # Human approval gate & audit logger
+│       │   └── impact.py            # What-if containment blast-radius & rollback preview
 │       ├── reporter/
 │       │   ├── report.py            # Markdown & JSON report exporters
 │       │   └── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
@@ -75,7 +77,7 @@ sentinelforge/
 │   ├── test_phase1_ingestion.py     # Ingestion, validation, STIX, aliases, dedup, CLI tests
 │   ├── test_phase2_correlation.py   # Weighted graph, lateral, tactics, suppression, DOT/Mermaid
 │   ├── test_phase3_risk.py          # EPSS/KEV, classification, SLA, trends, policy, confidence
-│   └── test_phase4_copilot.py       # ATT&CK checklists & structured evidence table tests
+│   └── test_phase4_copilot.py       # ATT&CK checklists, evidence tables, playbooks & impact preview
 ├── .gitignore
 ├── README.md
 └── ROADMAP.md                       # 42-milestone upgrade backlog

@@ -33,7 +33,7 @@
 - [x] 22. Add per-technique analyst investigation checklists mapped to ATT&CK IDs.
 - [x] 23. Generate structured evidence tables linking every claim to `signal_id` and raw fields.
 - [x] 24. Support Markdown playbook templates triggered by incident kill-chain stage.
-- [ ] 25. Add "what-if" containment impact preview before analyst approval.
+- [x] 25. Add "what-if" containment impact preview before analyst approval.
 - [ ] 26. Add natural-language executive incident brief generator.
 - [ ] 27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).
 - [ ] 28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
