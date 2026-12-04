@@ -72,6 +72,20 @@ class TestCopilotPhase4(unittest.TestCase):
         self.assertTrue(preview.reversible)
         self.assertIn("user:alice", preview.affected_dependencies)
 
+    def test_response_gate_previews_pending_actions(self):
+        from src.sentinelforge.response.gate import ResponseGate
+
+        sigs = [
+            SecuritySignal("rg1", "edr", "2025-01-01T00:00:00Z", "user", "user:alice", "WS-42", "suspicious_login", "HIGH", "T1078"),
+            SecuritySignal("rg2", "edr", "2025-01-01T00:02:00Z", "process", "process:lsass.exe", "WS-42", "credential_dumping_attempt", "CRITICAL", "T1003", {"user": "alice"}),
+        ]
+        inc = correlate_signals(sigs)[0]
+        gate = ResponseGate()
+        gate.propose_actions_for_incident(inc)
+        previews = gate.preview_pending(incident=inc)
+        self.assertGreaterEqual(len(previews), 2)
+        self.assertEqual({p.action_type for p in previews}, {"isolate_host", "disable_session"})
+
 
 if __name__ == "__main__":
     unittest.main()

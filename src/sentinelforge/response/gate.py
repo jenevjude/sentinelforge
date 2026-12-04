@@ -1,7 +1,8 @@
 """Approval-gated response engine and forensic audit trail."""
 from datetime import datetime, timezone
-from typing import Dict, List
+from typing import Dict, List, Optional
 from ..models import AuditEntry, Incident, ResponseAction
+from .impact import ContainmentImpactPreview, preview_containment_impact
 
 
 class ResponseGate:
@@ -94,6 +95,26 @@ class ResponseGate:
             )
         )
         return action
+
+    def preview_action(
+        self,
+        action_id: str,
+        incident: Optional[Incident] = None,
+    ) -> ContainmentImpactPreview:
+        """Preview the operational blast radius and rollback plan for a queued action."""
+        action = self.actions[action_id]
+        return preview_containment_impact(action, incident=incident)
+
+    def preview_pending(
+        self,
+        incident: Optional[Incident] = None,
+    ) -> List[ContainmentImpactPreview]:
+        """Return impact previews for all actions currently awaiting analyst approval."""
+        return [
+            preview_containment_impact(act, incident=incident)
+            for act in self.actions.values()
+            if act.status == "PENDING_APPROVAL"
+        ]
 
     def execute(self, action_id: str) -> ResponseAction:
         action = self.actions[action_id]
