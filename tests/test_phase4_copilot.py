@@ -9,6 +9,7 @@ from src.sentinelforge.copilot.advisor import (
     build_investigation_checklist,
     render_evidence_markdown_table,
 )
+from src.sentinelforge.copilot.executive import generate_executive_brief
 from src.sentinelforge.copilot.playbooks import render_playbook_markdown, select_playbooks_for_incident
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
@@ -85,6 +86,22 @@ class TestCopilotPhase4(unittest.TestCase):
         previews = gate.preview_pending(incident=inc)
         self.assertGreaterEqual(len(previews), 2)
         self.assertEqual({p.action_type for p in previews}, {"isolate_host", "disable_session"})
+
+    def test_executive_brief_summarizes_risk_tactics_and_containment(self):
+        from src.sentinelforge.response.gate import ResponseGate
+
+        sigs = [
+            SecuritySignal("ex1", "edr", "2025-01-01T00:00:00Z", "user", "user:alice", "WS-42", "suspicious_login", "HIGH", "T1078"),
+            SecuritySignal("ex2", "edr", "2025-01-01T00:02:00Z", "process", "process:lsass.exe", "WS-42", "credential_dumping_attempt", "CRITICAL", "T1003", {"user": "alice"}),
+            SecuritySignal("ex3", "cloud", "2025-01-01T00:05:00Z", "user", "user:alice", "aws-console", "privilege_escalation", "CRITICAL", "T1078.004"),
+        ]
+        inc = correlate_signals(sigs)[0]
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+        brief = generate_executive_brief(inc, actions=actions)
+        self.assertIn("Executive Brief: INC-0001 [P1]", brief)
+        self.assertIn("awaiting human approval", brief)
+        self.assertIn("T1003", brief)
 
 
 if __name__ == "__main__":
