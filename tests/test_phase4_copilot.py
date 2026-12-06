@@ -168,6 +168,21 @@ class TestCopilotPhase4(unittest.TestCase):
         self.assertEqual(iocs.domains, ["c2.evil-example.xyz"])
         self.assertEqual(iocs.arns, ["arn:aws:iam::123456789012:user/alice"])
 
+    def test_reporter_embeds_executive_brief_and_iocs(self):
+        import json
+        from src.sentinelforge.reporter.report import to_json, to_markdown
+
+        sigs = [
+            SecuritySignal("rp1", "cloud", "2025-01-01T00:00:00Z", "user", "user:alice", "aws-s3", "mass_data_access", "CRITICAL", "T1530", {"ip": "185.220.101.45"}),
+        ]
+        inc = correlate_signals(sigs)[0]
+        payload = json.loads(to_json([inc], [], []))
+        self.assertIn("executive_brief", payload["incidents"][0])
+        self.assertEqual(payload["incidents"][0]["iocs"]["ips"], ["185.220.101.45"])
+        md = to_markdown([inc], [])
+        self.assertIn("Extracted IOCs", md)
+        self.assertIn("Executive Brief:", md)
+
 
 if __name__ == "__main__":
     unittest.main()

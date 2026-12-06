@@ -3,6 +3,8 @@ import json
 from datetime import datetime, timezone
 from typing import List
 from ..copilot.advisor import build_evidence_table, render_evidence_markdown_table
+from ..copilot.executive import generate_executive_brief
+from ..copilot.ioc import extract_incident_iocs
 from ..models import AuditEntry, Incident, ResponseAction
 
 
@@ -21,6 +23,8 @@ def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log:
                 "mitre_techniques": inc.mitre_techniques,
                 "attack_chain_summary": inc.attack_chain_summary,
                 "recommended_steps": inc.recommended_steps,
+                "executive_brief": generate_executive_brief(inc, actions),
+                "iocs": extract_incident_iocs(inc).to_dict(),
                 "evidence_table": build_evidence_table(inc.signals),
                 "signal_ids": [s.signal_id for s in inc.signals],
             }
@@ -51,12 +55,15 @@ def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str
         "---\n",
     ]
     for inc in incidents:
+        iocs = extract_incident_iocs(inc)
         lines += [
             f"## [{inc.priority}] {inc.incident_id} — {inc.title}",
             f"- **Risk Score:** {inc.risk_score}/100",
             f"- **Entities:** {', '.join(inc.primary_entities)}",
             f"- **Affected Hosts/Planes:** {', '.join(inc.affected_hosts)}",
             f"- **MITRE ATT&CK:** {', '.join(inc.mitre_techniques) if inc.mitre_techniques else 'None'}",
+            f"\n{generate_executive_brief(inc, actions)}",
+            f"\n### Extracted IOCs\n- **IPs:** {', '.join(iocs.ips) or 'None'}\n- **Domains:** {', '.join(iocs.domains) or 'None'}\n- **Hashes:** {', '.join(iocs.hashes) or 'None'}\n- **ARNs:** {', '.join(iocs.arns) or 'None'}",
             f"\n### Evidence-Cited Attack Chain\n{inc.attack_chain_summary}",
             "\n### Structured Evidence Table",
             render_evidence_markdown_table(inc.signals),
