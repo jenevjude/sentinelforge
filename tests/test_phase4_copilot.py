@@ -12,6 +12,7 @@ from src.sentinelforge.copilot.advisor import (
 )
 from src.sentinelforge.copilot.executive import generate_executive_brief
 from src.sentinelforge.copilot.feedback import FeedbackStore
+from src.sentinelforge.copilot.ioc import extract_incident_iocs
 from src.sentinelforge.copilot.playbooks import render_playbook_markdown, select_playbooks_for_incident
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
@@ -126,6 +127,46 @@ class TestCopilotPhase4(unittest.TestCase):
             self.assertEqual(reloaded.precision_summary()["total"], 3)
         finally:
             os.unlink(fb_path)
+
+    def test_ioc_extractor_collects_ips_hashes_domains_and_arns(self):
+        fake_sha256 = "a" * 64
+        sigs = [
+            SecuritySignal(
+                "ioc-1",
+                "edr",
+                "2025-01-01T00:00:00Z",
+                "process",
+                "process:dropper.exe",
+                "WS-42",
+                "malware_exec",
+                "CRITICAL",
+                "T1059",
+                {
+                    "sha256": fake_sha256,
+                    "callback_domain": "c2.evil-example.xyz",
+                    "remote_ip": "185.220.101.45",
+                    "user": "alice",
+                },
+            ),
+            SecuritySignal(
+                "ioc-2",
+                "cloud",
+                "2025-01-01T00:02:00Z",
+                "user",
+                "arn:aws:iam::123456789012:user/alice",
+                "aws-console",
+                "privilege_escalation",
+                "CRITICAL",
+                "T1078.004",
+                {"user": "alice"},
+            ),
+        ]
+        inc = correlate_signals(sigs)[0]
+        iocs = extract_incident_iocs(inc)
+        self.assertEqual(iocs.ips, ["185.220.101.45"])
+        self.assertEqual(iocs.hashes, [fake_sha256])
+        self.assertEqual(iocs.domains, ["c2.evil-example.xyz"])
+        self.assertEqual(iocs.arns, ["arn:aws:iam::123456789012:user/alice"])
 
 
 if __name__ == "__main__":
