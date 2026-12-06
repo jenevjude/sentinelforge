@@ -62,6 +62,9 @@ sentinelforge/
 │       │   └── trends.py            # Historical incident risk snapshot tracker
 │       ├── copilot/
 │       │   ├── advisor.py           # Attack-chain, ATT&CK checklists & evidence tables
+│       │   ├── executive.py         # Natural-language executive incident brief generator
+│       │   ├── feedback.py          # Analyst TP/BP/FP feedback tracking & JSONL store
+│       │   ├── ioc.py               # Automated IP/hash/domain/ARN IOC extraction
 │       │   ├── playbooks.py         # Kill-chain stage Markdown playbook templates
 │       │   └── tactics.py           # MITRE ATT&CK kill-chain tactic progression
 │       ├── response/

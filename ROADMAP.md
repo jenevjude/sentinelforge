@@ -34,9 +34,9 @@
 - [x] 23. Generate structured evidence tables linking every claim to `signal_id` and raw fields.
 - [x] 24. Support Markdown playbook templates triggered by incident kill-chain stage.
 - [x] 25. Add "what-if" containment impact preview before analyst approval.
-- [ ] 26. Add natural-language executive incident brief generator.
-- [ ] 27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).
-- [ ] 28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
+- [x] 26. Add natural-language executive incident brief generator.
+- [x] 27. Add analyst feedback tracking (True Positive / Benign Positive / False Positive).
+- [x] 28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
 
 ## Phase 5 — Approval Gate & Response Adapters
 - [ ] 29. Persist `ResponseGate` queue and tamper-evident hash-chained audit log to JSONL/SQLite.
