@@ -1,6 +1,7 @@
 """Phase 4 unit tests for ATT&CK checklists and structured evidence tables."""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -10,6 +11,7 @@ from src.sentinelforge.copilot.advisor import (
     render_evidence_markdown_table,
 )
 from src.sentinelforge.copilot.executive import generate_executive_brief
+from src.sentinelforge.copilot.feedback import FeedbackStore
 from src.sentinelforge.copilot.playbooks import render_playbook_markdown, select_playbooks_for_incident
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
@@ -102,6 +104,28 @@ class TestCopilotPhase4(unittest.TestCase):
         self.assertIn("Executive Brief: INC-0001 [P1]", brief)
         self.assertIn("awaiting human approval", brief)
         self.assertIn("T1003", brief)
+
+    def test_feedback_store_tracks_verdicts_precision_and_jsonl_roundtrip(self):
+        store = FeedbackStore()
+        store.record("INC-0001", "True Positive", "analyst@corp.com", "Confirmed LSASS + S3 exfil")
+        store.record("INC-0002", "Benign Positive", "analyst@corp.com", "Authorized pen-test")
+        store.record("INC-0003", "False Positive", "analyst@corp.com", "Scanner noise")
+        with self.assertRaises(ValueError):
+            store.record("INC-0004", "UNKNOWN", "analyst@corp.com")
+
+        summary = store.precision_summary()
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["precision"], 0.5)
+
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as tmp:
+            fb_path = tmp.name
+        try:
+            store.save_jsonl(fb_path)
+            reloaded = FeedbackStore.load_jsonl(fb_path)
+            self.assertEqual(len(reloaded.for_incident("INC-0001")), 1)
+            self.assertEqual(reloaded.precision_summary()["total"], 3)
+        finally:
+            os.unlink(fb_path)
 
 
 if __name__ == "__main__":
