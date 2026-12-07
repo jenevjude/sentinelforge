@@ -70,3 +70,5 @@ class AuditEntry:
     action_id: Optional[str]
     incident_id: str
     details: Dict[str, Any] = field(default_factory=dict)
+    prev_hash: Optional[str] = None
+    entry_hash: Optional[str] = None

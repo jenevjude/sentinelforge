@@ -53,6 +53,8 @@ def _audit_to_dict(entry: AuditEntry) -> Dict[str, object]:
         "action_id": entry.action_id,
         "incident_id": entry.incident_id,
         "details": entry.details,
+        "prev_hash": entry.prev_hash,
+        "entry_hash": entry.entry_hash,
     }
 
 
@@ -66,6 +68,8 @@ def _dict_to_audit(data: Dict[str, object]) -> AuditEntry:
         action_id=str(data["action_id"]) if data.get("action_id") is not None else None,
         incident_id=str(data["incident_id"]),
         details=details,
+        prev_hash=str(data["prev_hash"]) if data.get("prev_hash") is not None else None,
+        entry_hash=str(data["entry_hash"]) if data.get("entry_hash") is not None else None,
     )
 
 

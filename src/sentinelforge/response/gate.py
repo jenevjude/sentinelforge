@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 from ..models import AuditEntry, Incident, ResponseAction
 from .adapters import AdapterExecutionResult, AdapterRegistry
+from .audit import AuditVerificationResult, append_chained_entry, verify_audit_chain
 from .escalation import (
     DEFAULT_P1_APPROVAL_THRESHOLD_MINUTES,
     EscalationAlert,
@@ -40,6 +41,32 @@ class ResponseGate:
     def _now(self) -> str:
         return datetime.now(timezone.utc).isoformat()
 
+    def _record_audit(
+        self,
+        *,
+        timestamp: str,
+        actor: str,
+        event: str,
+        action_id: Optional[str],
+        incident_id: str,
+        details: Dict[str, object],
+    ) -> AuditEntry:
+        return append_chained_entry(
+            self.audit_log,
+            AuditEntry(
+                timestamp=timestamp,
+                actor=actor,
+                event=event,
+                action_id=action_id,
+                incident_id=incident_id,
+                details=details,
+            ),
+        )
+
+    def verify_audit_integrity(self) -> AuditVerificationResult:
+        """Verify SHA-256 hash chain integrity across all recorded audit entries."""
+        return verify_audit_chain(self.audit_log)
+
     def propose_actions_for_incident(self, incident: Incident) -> List[ResponseAction]:
         proposed: List[ResponseAction] = []
         events = {s.event_type for s in incident.signals}
@@ -73,20 +100,18 @@ class ResponseGate:
         )
         action.rollback_plan = build_rollback_plan(action).to_dict()
         self.actions[action_id] = action
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=self._now(),
-                actor="sentinelforge-engine",
-                event="ACTION_PROPOSED",
-                action_id=action_id,
-                incident_id=incident_id,
-                details={
-                    "action_type": action_type,
-                    "target": target,
-                    "required_approvals": required_approvals,
-                    "rollback_command": action.rollback_plan.get("rollback_command"),
-                },
-            )
+        self._record_audit(
+            timestamp=self._now(),
+            actor="sentinelforge-engine",
+            event="ACTION_PROPOSED",
+            action_id=action_id,
+            incident_id=incident_id,
+            details={
+                "action_type": action_type,
+                "target": target,
+                "required_approvals": required_approvals,
+                "rollback_command": action.rollback_plan.get("rollback_command"),
+            },
         )
         return action
 
@@ -107,38 +132,34 @@ class ResponseGate:
         now_ts = self._now()
         if len(action.approvals) < action.required_approvals:
             action.status = "PARTIALLY_APPROVED"
-            self.audit_log.append(
-                AuditEntry(
-                    timestamp=now_ts,
-                    actor=clean_approver,
-                    event="ACTION_PARTIAL_APPROVAL",
-                    action_id=action_id,
-                    incident_id=action.incident_id,
-                    details={
-                        "action_type": action.action_type,
-                        "target": action.target,
-                        "approvals": list(action.approvals),
-                        "required_approvals": action.required_approvals,
-                    },
-                )
+            self._record_audit(
+                timestamp=now_ts,
+                actor=clean_approver,
+                event="ACTION_PARTIAL_APPROVAL",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={
+                    "action_type": action.action_type,
+                    "target": action.target,
+                    "approvals": list(action.approvals),
+                    "required_approvals": action.required_approvals,
+                },
             )
         else:
             action.status = "APPROVED"
             action.decided_at = now_ts
-            self.audit_log.append(
-                AuditEntry(
-                    timestamp=now_ts,
-                    actor=clean_approver,
-                    event="ACTION_APPROVED",
-                    action_id=action_id,
-                    incident_id=action.incident_id,
-                    details={
-                        "action_type": action.action_type,
-                        "target": action.target,
-                        "approvals": list(action.approvals),
-                        "required_approvals": action.required_approvals,
-                    },
-                )
+            self._record_audit(
+                timestamp=now_ts,
+                actor=clean_approver,
+                event="ACTION_APPROVED",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={
+                    "action_type": action.action_type,
+                    "target": action.target,
+                    "approvals": list(action.approvals),
+                    "required_approvals": action.required_approvals,
+                },
             )
         return action
 
@@ -149,15 +170,13 @@ class ResponseGate:
         action.status = "REJECTED"
         action.approver = approver
         action.decided_at = self._now()
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=action.decided_at,
-                actor=approver,
-                event="ACTION_REJECTED",
-                action_id=action_id,
-                incident_id=action.incident_id,
-                details={"reason": reason},
-            )
+        self._record_audit(
+            timestamp=action.decided_at,
+            actor=approver,
+            event="ACTION_REJECTED",
+            action_id=action_id,
+            incident_id=action.incident_id,
+            details={"reason": reason},
         )
         return action
 
@@ -200,15 +219,13 @@ class ResponseGate:
         )
         if record_audit:
             for alert in alerts:
-                self.audit_log.append(
-                    AuditEntry(
-                        timestamp=now_ts or self._now(),
-                        actor="sentinelforge-sla-monitor",
-                        event="SLA_ESCALATION_ALERT",
-                        action_id=alert.action_id,
-                        incident_id=alert.incident_id,
-                        details=alert.to_dict(),
-                    )
+                self._record_audit(
+                    timestamp=now_ts or self._now(),
+                    actor="sentinelforge-sla-monitor",
+                    event="SLA_ESCALATION_ALERT",
+                    action_id=alert.action_id,
+                    incident_id=alert.incident_id,
+                    details=alert.to_dict(),
                 )
         return alerts
 
@@ -219,20 +236,18 @@ class ResponseGate:
             action.rollback_plan = build_rollback_plan(action).to_dict()
         action.dry_run = True
         result = simulate_dry_run(action)
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=self._now(),
-                actor="sentinelforge-engine",
-                event="ACTION_DRY_RUN",
-                action_id=action_id,
-                incident_id=action.incident_id,
-                details={
-                    "action_type": action.action_type,
-                    "target": action.target,
-                    "prechecks_passed": result.prechecks_passed,
-                    "warnings": list(result.warnings),
-                },
-            )
+        self._record_audit(
+            timestamp=self._now(),
+            actor="sentinelforge-engine",
+            event="ACTION_DRY_RUN",
+            action_id=action_id,
+            incident_id=action.incident_id,
+            details={
+                "action_type": action.action_type,
+                "target": action.target,
+                "prechecks_passed": result.prechecks_passed,
+                "warnings": list(result.warnings),
+            },
         )
         return result
 
@@ -264,15 +279,13 @@ class ResponseGate:
                 }
             )
         action.status = "EXECUTED"
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=self._now(),
-                actor=f"executor(approved_by={action.approver})",
-                event="ACTION_EXECUTED",
-                action_id=action_id,
-                incident_id=action.incident_id,
-                details=details,
-            )
+        self._record_audit(
+            timestamp=self._now(),
+            actor=f"executor(approved_by={action.approver})",
+            event="ACTION_EXECUTED",
+            action_id=action_id,
+            incident_id=action.incident_id,
+            details=details,
         )
         return action
 
@@ -287,21 +300,19 @@ class ResponseGate:
         result = adapter.rollback(action)
         self.execution_results.append(result)
         action.status = "ROLLED_BACK"
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=self._now(),
-                actor=actor,
-                event="ACTION_ROLLED_BACK",
-                action_id=action_id,
-                incident_id=action.incident_id,
-                details={
-                    "action_type": action.action_type,
-                    "target": action.target,
-                    "adapter": result.adapter_name,
-                    "provider_ref": result.provider_ref,
-                    "adapter_message": result.message,
-                },
-            )
+        self._record_audit(
+            timestamp=self._now(),
+            actor=actor,
+            event="ACTION_ROLLED_BACK",
+            action_id=action_id,
+            incident_id=action.incident_id,
+            details={
+                "action_type": action.action_type,
+                "target": action.target,
+                "adapter": result.adapter_name,
+                "provider_ref": result.provider_ref,
+                "adapter_message": result.message,
+            },
         )
         return result
 
