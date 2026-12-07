@@ -246,6 +246,59 @@ class TestResponsePhase5(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(cli_main(["--verify-audit", gate_path]), 1)
 
+    def test_soar_jsonrpc_and_signed_webhook_export_and_cli(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from src.sentinelforge.cli import main as cli_main
+        from src.sentinelforge.reporter.soar import (
+            build_soar_webhook_payload,
+            export_soar_jsonrpc_batch,
+            sign_webhook_payload,
+        )
+
+        inc = _sample_incident()
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+
+        rpc_batch = json.loads(export_soar_jsonrpc_batch([inc], actions))
+        self.assertEqual(len(rpc_batch), 1)
+        self.assertEqual(rpc_batch[0]["jsonrpc"], "2.0")
+        self.assertEqual(rpc_batch[0]["method"], "sentinelforge.incident.alert")
+        self.assertEqual(rpc_batch[0]["params"]["incident_id"], inc.incident_id)
+        self.assertEqual(len(rpc_batch[0]["params"]["proposed_actions"]), len(actions))
+
+        webhook_payload = build_soar_webhook_payload([inc], actions)
+        self.assertEqual(webhook_payload["event_type"], "sentinelforge.triage.batch")
+        sig = sign_webhook_payload(json.dumps(webhook_payload, sort_keys=True).encode("utf-8"), "soar-secret")
+        self.assertTrue(sig.startswith("sha256="))
+        self.assertEqual(len(sig), 71)
+
+        sample_signals = os.path.join(os.path.dirname(__file__), "..", "data", "signals", "sample_signals.json")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            soar_path = os.path.join(tmpdir, "soar.json")
+            out_path = os.path.join(tmpdir, "webhook.json")
+            with redirect_stdout(io.StringIO()):
+                rc = cli_main(
+                    [
+                        "--signals",
+                        sample_signals,
+                        "--format",
+                        "webhook",
+                        "--output",
+                        out_path,
+                        "--soar-output",
+                        soar_path,
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            with open(soar_path, "r", encoding="utf-8") as fh:
+                cli_rpc = json.load(fh)
+            self.assertEqual(cli_rpc[0]["jsonrpc"], "2.0")
+            with open(out_path, "r", encoding="utf-8") as fh:
+                cli_wh = json.load(fh)
+            self.assertEqual(cli_wh["event_type"], "sentinelforge.triage.batch")
+
 
 if __name__ == "__main__":
     unittest.main()
