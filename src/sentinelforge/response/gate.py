@@ -1,8 +1,10 @@
 """Approval-gated response engine and forensic audit trail."""
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, List, Optional
 from ..models import AuditEntry, Incident, ResponseAction
 from .impact import ContainmentImpactPreview, preview_containment_impact
+from .store import load_jsonl, load_sqlite, save_jsonl, save_sqlite
 
 
 class ResponseGate:
@@ -132,3 +134,38 @@ class ResponseGate:
             )
         )
         return action
+
+    @staticmethod
+    def _resolve_backend(path: str, backend: str) -> str:
+        if backend != "auto":
+            if backend not in {"jsonl", "sqlite"}:
+                raise ValueError(f"Unsupported persistence backend: {backend!r}")
+            return backend
+        suffix = Path(path).suffix.lower()
+        return "sqlite" if suffix in {".db", ".sqlite", ".sqlite3"} else "jsonl"
+
+    def save(self, path: str, backend: str = "auto") -> None:
+        """Persist action queue and audit log to JSONL or SQLite."""
+        resolved = self._resolve_backend(path, backend)
+        actions = list(self.actions.values())
+        if resolved == "sqlite":
+            save_sqlite(path, actions, self.audit_log)
+        else:
+            save_jsonl(path, actions, self.audit_log)
+
+    @classmethod
+    def load(cls, path: str, backend: str = "auto") -> "ResponseGate":
+        """Restore ResponseGate queue, audit log, and ID counter from JSONL or SQLite."""
+        resolved = cls._resolve_backend(path, backend)
+        actions, audit_log = load_sqlite(path) if resolved == "sqlite" else load_jsonl(path)
+        gate = cls()
+        gate.actions = {act.action_id: act for act in actions}
+        gate.audit_log = list(audit_log)
+        max_num = 0
+        for action_id in gate.actions:
+            if action_id.startswith("ACT-"):
+                tail = action_id.split("-", 1)[1]
+                if tail.isdigit():
+                    max_num = max(max_num, int(tail))
+        gate._counter = max_num + 1
+        return gate
