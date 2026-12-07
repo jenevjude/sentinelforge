@@ -1,19 +1,26 @@
 """Approval-gated response engine and forensic audit trail."""
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional, Set
 from ..models import AuditEntry, Incident, ResponseAction
 from .impact import ContainmentImpactPreview, preview_containment_impact
 from .store import load_jsonl, load_sqlite, save_jsonl, save_sqlite
+
+DEFAULT_DUAL_CONTROL_ACTIONS: frozenset[str] = frozenset({"revoke_iam_policy"})
 
 
 class ResponseGate:
     """Enforces human approval before executing any containment or remediation action."""
 
-    def __init__(self) -> None:
+    def __init__(self, dual_control_actions: Optional[Iterable[str]] = None) -> None:
         self.actions: Dict[str, ResponseAction] = {}
         self.audit_log: List[AuditEntry] = []
         self._counter = 1
+        self.dual_control_actions: Set[str] = (
+            set(dual_control_actions)
+            if dual_control_actions is not None
+            else set(DEFAULT_DUAL_CONTROL_ACTIONS)
+        )
 
     def _now(self) -> str:
         return datetime.now(timezone.utc).isoformat()
@@ -39,6 +46,7 @@ class ResponseGate:
     def _queue(self, incident_id: str, action_type: str, target: str, justification: str) -> ResponseAction:
         action_id = f"ACT-{self._counter:04d}"
         self._counter += 1
+        required_approvals = 2 if action_type in self.dual_control_actions else 1
         action = ResponseAction(
             action_id=action_id,
             incident_id=incident_id,
@@ -46,6 +54,7 @@ class ResponseGate:
             target=target,
             justification=justification,
             status="PENDING_APPROVAL",
+            required_approvals=required_approvals,
         )
         self.actions[action_id] = action
         self.audit_log.append(
@@ -55,33 +64,70 @@ class ResponseGate:
                 event="ACTION_PROPOSED",
                 action_id=action_id,
                 incident_id=incident_id,
-                details={"action_type": action_type, "target": target},
+                details={
+                    "action_type": action_type,
+                    "target": target,
+                    "required_approvals": required_approvals,
+                },
             )
         )
         return action
 
     def approve(self, action_id: str, approver: str) -> ResponseAction:
+        clean_approver = approver.strip()
+        if not clean_approver:
+            raise ValueError("Approver identity must be non-empty")
         action = self.actions[action_id]
-        if action.status != "PENDING_APPROVAL":
+        if action.status not in {"PENDING_APPROVAL", "PARTIALLY_APPROVED"}:
             raise ValueError(f"Action {action_id} is {action.status}, cannot approve")
-        action.status = "APPROVED"
-        action.approver = approver
-        action.decided_at = self._now()
-        self.audit_log.append(
-            AuditEntry(
-                timestamp=action.decided_at,
-                actor=approver,
-                event="ACTION_APPROVED",
-                action_id=action_id,
-                incident_id=action.incident_id,
-                details={"action_type": action.action_type, "target": action.target},
+        if clean_approver in action.approvals:
+            raise ValueError(
+                f"Approver {clean_approver!r} has already approved {action_id}; "
+                "dual-control requires a distinct second approver"
             )
-        )
+        action.approvals.append(clean_approver)
+        action.approver = ", ".join(action.approvals)
+        now_ts = self._now()
+        if len(action.approvals) < action.required_approvals:
+            action.status = "PARTIALLY_APPROVED"
+            self.audit_log.append(
+                AuditEntry(
+                    timestamp=now_ts,
+                    actor=clean_approver,
+                    event="ACTION_PARTIAL_APPROVAL",
+                    action_id=action_id,
+                    incident_id=action.incident_id,
+                    details={
+                        "action_type": action.action_type,
+                        "target": action.target,
+                        "approvals": list(action.approvals),
+                        "required_approvals": action.required_approvals,
+                    },
+                )
+            )
+        else:
+            action.status = "APPROVED"
+            action.decided_at = now_ts
+            self.audit_log.append(
+                AuditEntry(
+                    timestamp=now_ts,
+                    actor=clean_approver,
+                    event="ACTION_APPROVED",
+                    action_id=action_id,
+                    incident_id=action.incident_id,
+                    details={
+                        "action_type": action.action_type,
+                        "target": action.target,
+                        "approvals": list(action.approvals),
+                        "required_approvals": action.required_approvals,
+                    },
+                )
+            )
         return action
 
     def reject(self, action_id: str, approver: str, reason: str = "") -> ResponseAction:
         action = self.actions[action_id]
-        if action.status != "PENDING_APPROVAL":
+        if action.status not in {"PENDING_APPROVAL", "PARTIALLY_APPROVED"}:
             raise ValueError(f"Action {action_id} is {action.status}, cannot reject")
         action.status = "REJECTED"
         action.approver = approver
@@ -115,13 +161,19 @@ class ResponseGate:
         return [
             preview_containment_impact(act, incident=incident)
             for act in self.actions.values()
-            if act.status == "PENDING_APPROVAL"
+            if act.status in {"PENDING_APPROVAL", "PARTIALLY_APPROVED"}
         ]
 
     def execute(self, action_id: str) -> ResponseAction:
         action = self.actions[action_id]
         if action.status != "APPROVED":
             raise PermissionError(f"Approval required before executing {action_id} (current status: {action.status})")
+        distinct_approvals = len(set(action.approvals)) if action.approvals else (1 if action.approver else 0)
+        if distinct_approvals < action.required_approvals:
+            raise PermissionError(
+                f"Dual-control approval incomplete for {action_id}: "
+                f"{distinct_approvals}/{action.required_approvals} approvals recorded"
+            )
         action.status = "EXECUTED"
         self.audit_log.append(
             AuditEntry(
