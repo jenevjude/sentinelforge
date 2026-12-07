@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 from ..models import AuditEntry, Incident, ResponseAction
 from .impact import ContainmentImpactPreview, preview_containment_impact
+from .rollback import DryRunResult, build_rollback_plan, simulate_dry_run
 from .store import load_jsonl, load_sqlite, save_jsonl, save_sqlite
 
 DEFAULT_DUAL_CONTROL_ACTIONS: frozenset[str] = frozenset({"revoke_iam_policy"})
@@ -56,6 +57,7 @@ class ResponseGate:
             status="PENDING_APPROVAL",
             required_approvals=required_approvals,
         )
+        action.rollback_plan = build_rollback_plan(action).to_dict()
         self.actions[action_id] = action
         self.audit_log.append(
             AuditEntry(
@@ -68,6 +70,7 @@ class ResponseGate:
                     "action_type": action_type,
                     "target": target,
                     "required_approvals": required_approvals,
+                    "rollback_command": action.rollback_plan.get("rollback_command"),
                 },
             )
         )
@@ -164,7 +167,31 @@ class ResponseGate:
             if act.status in {"PENDING_APPROVAL", "PARTIALLY_APPROVED"}
         ]
 
-    def execute(self, action_id: str) -> ResponseAction:
+    def dry_run(self, action_id: str) -> DryRunResult:
+        """Simulate a queued response action and record dry-run telemetry without executing it."""
+        action = self.actions[action_id]
+        if not action.rollback_plan:
+            action.rollback_plan = build_rollback_plan(action).to_dict()
+        action.dry_run = True
+        result = simulate_dry_run(action)
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=self._now(),
+                actor="sentinelforge-engine",
+                event="ACTION_DRY_RUN",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={
+                    "action_type": action.action_type,
+                    "target": action.target,
+                    "prechecks_passed": result.prechecks_passed,
+                    "warnings": list(result.warnings),
+                },
+            )
+        )
+        return result
+
+    def execute(self, action_id: str, dry_run: bool = False) -> ResponseAction:
         action = self.actions[action_id]
         if action.status != "APPROVED":
             raise PermissionError(f"Approval required before executing {action_id} (current status: {action.status})")
@@ -174,6 +201,9 @@ class ResponseGate:
                 f"Dual-control approval incomplete for {action_id}: "
                 f"{distinct_approvals}/{action.required_approvals} approvals recorded"
             )
+        if dry_run:
+            self.dry_run(action_id)
+            return action
         action.status = "EXECUTED"
         self.audit_log.append(
             AuditEntry(

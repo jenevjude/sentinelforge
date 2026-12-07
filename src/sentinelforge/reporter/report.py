@@ -38,6 +38,10 @@ def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log:
                 "target": a.target,
                 "status": a.status,
                 "approver": a.approver,
+                "required_approvals": a.required_approvals,
+                "approvals": list(a.approvals),
+                "dry_run": a.dry_run,
+                "rollback_plan": dict(a.rollback_plan),
             }
             for a in actions
         ],
@@ -75,6 +79,16 @@ def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str
         if inc_actions:
             lines.append("\n### Approval-Gated Response Queue")
             for act in inc_actions:
-                lines.append(f"- `{act.action_id}` **{act.action_type}** -> `{act.target}` (`{act.status}`) — {act.justification}")
+                approval_note = (
+                    f" [approvals: {len(act.approvals)}/{act.required_approvals}]"
+                    if act.required_approvals > 1
+                    else ""
+                )
+                rollback_cmd = act.rollback_plan.get("rollback_command") if act.rollback_plan else None
+                rollback_note = f" | rollback: `{rollback_cmd}`" if rollback_cmd else ""
+                lines.append(
+                    f"- `{act.action_id}` **{act.action_type}** -> `{act.target}` "
+                    f"(`{act.status}`{approval_note}) — {act.justification}{rollback_note}"
+                )
         lines.append("\n---\n")
     return "\n".join(lines)
