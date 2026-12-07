@@ -160,6 +160,39 @@ class TestResponsePhase5(unittest.TestCase):
         iam_res = registry.dispatch(ResponseAction("ACT-9002", "INC-9", "revoke_iam_policy", "user:alice", "PrivEsc"))
         self.assertEqual(iam_res.adapter_name, "cloud-iam-stub")
 
+    def test_p1_sla_escalation_alerts_for_overdue_unapproved_actions(self):
+        import json
+        from src.sentinelforge.reporter.report import to_json, to_markdown
+
+        inc = _sample_incident()
+        self.assertEqual(inc.priority, "P1")
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+        # Backdate proposed timestamps to simulate a 40-minute wait past 15m P1 SLA
+        for entry in gate.audit_log:
+            if entry.event == "ACTION_PROPOSED":
+                entry.timestamp = "2025-02-01T10:05:00+00:00"
+
+        # Approve only the first action; remaining pending/partial actions should escalate
+        gate.approve(actions[0].action_id, approver="lead@corp.com")
+        alerts = gate.check_sla_escalations(
+            [inc],
+            now_ts="2025-02-01T10:45:00Z",
+            p1_threshold_minutes=15.0,
+            record_audit=True,
+        )
+        alert_ids = {a.action_id for a in alerts}
+        self.assertNotIn(actions[0].action_id, alert_ids)
+        self.assertGreaterEqual(len(alerts), 2)
+        self.assertEqual(alerts[0].severity, "CRITICAL")
+        self.assertAlmostEqual(alerts[0].overdue_minutes, 25.0)
+        self.assertTrue(any(e.event == "SLA_ESCALATION_ALERT" for e in gate.audit_log))
+
+        md = to_markdown([inc], actions, escalations=alerts)
+        self.assertIn("P1 SLA Escalation Alerts", md)
+        parsed = json.loads(to_json([inc], actions, gate.audit_log, escalations=alerts))
+        self.assertEqual(len(parsed["sla_escalations"]), len(alerts))
+
 
 if __name__ == "__main__":
     unittest.main()
