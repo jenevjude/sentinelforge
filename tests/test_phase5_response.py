@@ -193,6 +193,59 @@ class TestResponsePhase5(unittest.TestCase):
         parsed = json.loads(to_json([inc], actions, gate.audit_log, escalations=alerts))
         self.assertEqual(len(parsed["sla_escalations"]), len(alerts))
 
+    def test_audit_hash_chain_tamper_detection_and_cli_verifier(self):
+        import io
+        from contextlib import redirect_stdout
+        from src.sentinelforge.cli import main as cli_main
+        from src.sentinelforge.response.audit import GENESIS_HASH, verify_audit_file
+
+        sample_signals = os.path.join(os.path.dirname(__file__), "..", "data", "signals", "sample_signals.json")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            gate_path = os.path.join(tmpdir, "gate_audit.jsonl")
+            report_path = os.path.join(tmpdir, "report.json")
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli_main(
+                    [
+                        "--signals",
+                        sample_signals,
+                        "--format",
+                        "json",
+                        "--output",
+                        report_path,
+                        "--save-gate",
+                        gate_path,
+                    ]
+                )
+            self.assertEqual(rc, 0)
+
+            reloaded = ResponseGate.load(gate_path)
+            self.assertEqual(reloaded.audit_log[0].prev_hash, GENESIS_HASH)
+            self.assertTrue(reloaded.verify_audit_integrity().valid)
+
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_main(["--verify-audit", gate_path]), 0)
+
+            # Tamper with an audit entry actor in the persisted JSONL and verify detection
+            with open(gate_path, "r", encoding="utf-8") as fh:
+                lines = fh.readlines()
+            tampered_lines = []
+            tampered_once = False
+            for line in lines:
+                if not tampered_once and '"record_type": "audit"' in line:
+                    line = line.replace("sentinelforge-engine", "rogue-actor", 1)
+                    tampered_once = True
+                tampered_lines.append(line)
+            with open(gate_path, "w", encoding="utf-8") as fh:
+                fh.writelines(tampered_lines)
+
+            tampered_res = verify_audit_file(gate_path)
+            self.assertFalse(tampered_res.valid)
+            self.assertEqual(tampered_res.broken_index, 0)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_main(["--verify-audit", gate_path]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
