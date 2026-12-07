@@ -1,4 +1,5 @@
 """JSONL and SQLite persistence for ResponseGate action queues and forensic audit logs."""
+from contextlib import closing
 import json
 import sqlite3
 from pathlib import Path
@@ -104,7 +105,7 @@ def save_sqlite(
     """Persist response actions and audit entries into a SQLite database."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS response_actions (
@@ -184,7 +185,7 @@ def load_sqlite(path: Union[str, Path]) -> Tuple[List[ResponseAction], List[Audi
     target = Path(path)
     if not target.exists():
         return [], []
-    with sqlite3.connect(str(target)) as conn:
+    with closing(sqlite3.connect(str(target))) as conn:
         action_rows = conn.execute(
             "SELECT payload_json FROM response_actions ORDER BY action_id ASC"
         ).fetchall()
