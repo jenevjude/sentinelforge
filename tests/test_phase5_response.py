@@ -102,6 +102,25 @@ class TestResponsePhase5(unittest.TestCase):
         executed = gate.execute(revoke_act.action_id)
         self.assertEqual(executed.status, "EXECUTED")
 
+    def test_dry_run_and_rollback_plan_metadata_on_queued_actions(self):
+        inc = _sample_incident()
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+        host_act = next(a for a in actions if a.action_type == "isolate_host")
+
+        self.assertTrue(host_act.rollback_plan.get("reversible"))
+        self.assertIn("release-containment", host_act.rollback_plan.get("rollback_command", ""))
+
+        dry = gate.dry_run(host_act.action_id)
+        self.assertTrue(dry.prechecks_passed)
+        self.assertIn("[DRY-RUN]", dry.simulated_outcome)
+        self.assertTrue(host_act.dry_run)
+        self.assertEqual(host_act.status, "PENDING_APPROVAL")
+
+        gate.approve(host_act.action_id, approver="soc-lead@corp.com")
+        sim_exec = gate.execute(host_act.action_id, dry_run=True)
+        self.assertEqual(sim_exec.status, "APPROVED")
+
 
 if __name__ == "__main__":
     unittest.main()
