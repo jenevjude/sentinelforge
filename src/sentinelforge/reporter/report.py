@@ -1,14 +1,20 @@
 """Incident report generator — Markdown and JSON formats."""
 import json
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 from ..copilot.advisor import build_evidence_table, render_evidence_markdown_table
 from ..copilot.executive import generate_executive_brief
 from ..copilot.ioc import extract_incident_iocs
 from ..models import AuditEntry, Incident, ResponseAction
+from ..response.escalation import EscalationAlert
 
 
-def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log: List[AuditEntry]) -> str:
+def to_json(
+    incidents: List[Incident],
+    actions: List[ResponseAction],
+    audit_log: List[AuditEntry],
+    escalations: Optional[List[EscalationAlert]] = None,
+) -> str:
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "incident_count": len(incidents),
@@ -46,11 +52,16 @@ def to_json(incidents: List[Incident], actions: List[ResponseAction], audit_log:
             for a in actions
         ],
         "audit_entries": len(audit_log),
+        "sla_escalations": [esc.to_dict() for esc in (escalations or [])],
     }
     return json.dumps(payload, indent=2)
 
 
-def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str:
+def to_markdown(
+    incidents: List[Incident],
+    actions: List[ResponseAction],
+    escalations: Optional[List[EscalationAlert]] = None,
+) -> str:
     lines = [
         "# SentinelForge Cyber Fusion Incident Report",
         f"\n**Generated:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}",
@@ -90,5 +101,10 @@ def to_markdown(incidents: List[Incident], actions: List[ResponseAction]) -> str
                     f"- `{act.action_id}` **{act.action_type}** -> `{act.target}` "
                     f"(`{act.status}`{approval_note}) — {act.justification}{rollback_note}"
                 )
+        inc_escalations = [e for e in (escalations or []) if e.incident_id == inc.incident_id]
+        if inc_escalations:
+            lines.append("\n### P1 SLA Escalation Alerts")
+            for esc in inc_escalations:
+                lines.append(f"- {esc.message}")
         lines.append("\n---\n")
     return "\n".join(lines)

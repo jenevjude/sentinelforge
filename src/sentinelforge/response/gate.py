@@ -4,6 +4,11 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 from ..models import AuditEntry, Incident, ResponseAction
 from .adapters import AdapterExecutionResult, AdapterRegistry
+from .escalation import (
+    DEFAULT_P1_APPROVAL_THRESHOLD_MINUTES,
+    EscalationAlert,
+    evaluate_pending_escalations,
+)
 from .impact import ContainmentImpactPreview, preview_containment_impact
 from .rollback import DryRunResult, build_rollback_plan, simulate_dry_run
 from .store import load_jsonl, load_sqlite, save_jsonl, save_sqlite
@@ -175,6 +180,37 @@ class ResponseGate:
             for act in self.actions.values()
             if act.status in {"PENDING_APPROVAL", "PARTIALLY_APPROVED"}
         ]
+
+    def check_sla_escalations(
+        self,
+        incidents: List[Incident],
+        now_ts: Optional[str] = None,
+        p1_threshold_minutes: float = DEFAULT_P1_APPROVAL_THRESHOLD_MINUTES,
+        escalation_target: str = "soc-incident-commander@corp.com",
+        record_audit: bool = False,
+    ) -> List[EscalationAlert]:
+        """Evaluate unapproved P1 actions past SLA threshold and optionally log escalation events."""
+        alerts = evaluate_pending_escalations(
+            actions=list(self.actions.values()),
+            incidents=incidents,
+            audit_log=self.audit_log,
+            now_ts=now_ts,
+            p1_threshold_minutes=p1_threshold_minutes,
+            escalation_target=escalation_target,
+        )
+        if record_audit:
+            for alert in alerts:
+                self.audit_log.append(
+                    AuditEntry(
+                        timestamp=now_ts or self._now(),
+                        actor="sentinelforge-sla-monitor",
+                        event="SLA_ESCALATION_ALERT",
+                        action_id=alert.action_id,
+                        incident_id=alert.incident_id,
+                        details=alert.to_dict(),
+                    )
+                )
+        return alerts
 
     def dry_run(self, action_id: str) -> DryRunResult:
         """Simulate a queued response action and record dry-run telemetry without executing it."""
