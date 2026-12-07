@@ -9,13 +9,14 @@ from src.sentinelforge.ingestor.dedup import deduplicate_signals
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals
 from src.sentinelforge.correlation.engine import correlate_signals
+from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
 from src.sentinelforge.reporter.report import to_json, to_markdown
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sentinelforge", description="SentinelForge Cyber Fusion & Response CLI")
-    parser.add_argument("--signals", required=True, help="Path to multi-source signals JSON/JSONL file")
+    parser.add_argument("--signals", help="Path to multi-source signals JSON/JSONL file")
     parser.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Report output format")
     parser.add_argument("--output", help="Optional output file path")
     parser.add_argument(
@@ -38,12 +39,32 @@ def build_parser() -> argparse.ArgumentParser:
         default=0.0,
         help="Optional deduplication cooldown window in seconds (0 disables dedup)",
     )
+    parser.add_argument(
+        "--save-gate",
+        help="Optional JSONL or SQLite path to persist ResponseGate queue and hash-chained audit log",
+    )
+    parser.add_argument(
+        "--verify-audit",
+        help="Verify SHA-256 hash chain integrity of a persisted JSONL or SQLite ResponseGate file",
+    )
     return parser
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.verify_audit:
+        result = verify_audit_file(args.verify_audit)
+        status = "VALID" if result.valid else "INVALID"
+        print(
+            f"Audit chain {status}: {result.reason} "
+            f"(checked={result.entries_checked}, head={result.head_hash})"
+        )
+        return 0 if result.valid else 1
+
+    if not args.signals:
+        parser.error("--signals is required unless --verify-audit is specified")
 
     signals = load_signals(args.signals, strict=args.strict)
     if args.dedup_cooldown > 0:
@@ -60,6 +81,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     all_actions = []
     for inc in incidents:
         all_actions.extend(gate.propose_actions_for_incident(inc))
+
+    if args.save_gate:
+        gate.save(args.save_gate)
 
     output = to_markdown(incidents, all_actions) if args.format == "markdown" else to_json(incidents, all_actions, gate.audit_log)
     if args.output:
