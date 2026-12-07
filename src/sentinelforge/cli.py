@@ -12,13 +12,20 @@ from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
 from src.sentinelforge.reporter.report import to_json, to_markdown
+from src.sentinelforge.reporter.soar import export_soar_jsonrpc_batch, export_soar_webhook_json
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sentinelforge", description="SentinelForge Cyber Fusion & Response CLI")
     parser.add_argument("--signals", help="Path to multi-source signals JSON/JSONL file")
-    parser.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Report output format")
+    parser.add_argument(
+        "--format",
+        choices=["markdown", "json", "jsonrpc", "webhook"],
+        default="markdown",
+        help="Report output format",
+    )
     parser.add_argument("--output", help="Optional output file path")
+    parser.add_argument("--soar-output", help="Optional file path for SOAR JSON-RPC 2.0 batch export")
     parser.add_argument(
         "--min-severity",
         choices=["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"],
@@ -85,7 +92,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.save_gate:
         gate.save(args.save_gate)
 
-    output = to_markdown(incidents, all_actions) if args.format == "markdown" else to_json(incidents, all_actions, gate.audit_log)
+    if args.soar_output:
+        soar_payload = export_soar_jsonrpc_batch(incidents, all_actions)
+        with open(args.soar_output, "w", encoding="utf-8") as fh:
+            fh.write(soar_payload)
+
+    if args.format == "markdown":
+        output = to_markdown(incidents, all_actions)
+    elif args.format == "json":
+        output = to_json(incidents, all_actions, gate.audit_log)
+    elif args.format == "jsonrpc":
+        output = export_soar_jsonrpc_batch(incidents, all_actions)
+    else:
+        output = export_soar_webhook_json(incidents, all_actions)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(output)
