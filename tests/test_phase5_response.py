@@ -6,7 +6,14 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.correlation.engine import correlate_signals
-from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.models import ResponseAction, SecuritySignal
+from src.sentinelforge.response.adapters import (
+    AdapterRegistry,
+    CloudIAMAdapter,
+    EDRAdapter,
+    FirewallAdapter,
+    IdPAdapter,
+)
 from src.sentinelforge.response.gate import ResponseGate
 
 
@@ -120,6 +127,38 @@ class TestResponsePhase5(unittest.TestCase):
         gate.approve(host_act.action_id, approver="soc-lead@corp.com")
         sim_exec = gate.execute(host_act.action_id, dry_run=True)
         self.assertEqual(sim_exec.status, "APPROVED")
+
+    def test_pluggable_response_adapters_dispatch_execute_and_rollback(self):
+        edr = EDRAdapter()
+        idp = IdPAdapter()
+        iam = CloudIAMAdapter()
+        fw = FirewallAdapter()
+        registry = AdapterRegistry([edr, idp, iam, fw])
+
+        inc = _sample_incident()
+        gate = ResponseGate(adapter_registry=registry)
+        actions = gate.propose_actions_for_incident(inc)
+        host_act = next(a for a in actions if a.action_type == "isolate_host")
+        sess_act = next(a for a in actions if a.action_type == "disable_session")
+
+        gate.approve(host_act.action_id, approver="lead@corp.com")
+        gate.execute(host_act.action_id)
+        self.assertEqual(len(edr.history), 1)
+        self.assertEqual(edr.history[0].adapter_name, "edr-stub")
+
+        rb_res = gate.rollback(host_act.action_id, actor="lead@corp.com")
+        self.assertTrue(rb_res.success)
+        self.assertEqual(host_act.status, "ROLLED_BACK")
+        self.assertEqual(len(edr.history), 2)
+
+        gate.approve(sess_act.action_id, approver="lead@corp.com")
+        gate.execute(sess_act.action_id)
+        self.assertEqual(len(idp.history), 1)
+
+        fw_res = registry.dispatch(ResponseAction("ACT-9001", "INC-9", "block_ip", "185.220.101.45", "C2 IP"))
+        self.assertEqual(fw_res.adapter_name, "firewall-stub")
+        iam_res = registry.dispatch(ResponseAction("ACT-9002", "INC-9", "revoke_iam_policy", "user:alice", "PrivEsc"))
+        self.assertEqual(iam_res.adapter_name, "cloud-iam-stub")
 
 
 if __name__ == "__main__":
