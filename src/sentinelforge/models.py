@@ -58,6 +58,8 @@ class ResponseAction:
     decided_at: Optional[str] = None
     required_approvals: int = 1
     approvals: List[str] = field(default_factory=list)
+    dry_run: bool = False
+    rollback_plan: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
