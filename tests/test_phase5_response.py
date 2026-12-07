@@ -78,6 +78,30 @@ class TestResponsePhase5(unittest.TestCase):
             extra = reloaded_sqlite.propose_actions_for_incident(inc)
             self.assertTrue(all(a.action_id not in gate.actions for a in extra))
 
+    def test_dual_control_requires_two_distinct_approvers_for_revoke_iam(self):
+        inc = _sample_incident()
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+        revoke_act = next(a for a in actions if a.action_type == "revoke_iam_policy")
+        self.assertEqual(revoke_act.required_approvals, 2)
+
+        # First approval leaves action partially approved and blocks execution
+        gate.approve(revoke_act.action_id, approver="soc-analyst@corp.com")
+        self.assertEqual(revoke_act.status, "PARTIALLY_APPROVED")
+        with self.assertRaises(PermissionError):
+            gate.execute(revoke_act.action_id)
+
+        # Same approver cannot provide the second approval
+        with self.assertRaises(ValueError):
+            gate.approve(revoke_act.action_id, approver="soc-analyst@corp.com")
+
+        # Distinct second approver unlocks execution
+        gate.approve(revoke_act.action_id, approver="iam-admin@corp.com")
+        self.assertEqual(revoke_act.status, "APPROVED")
+        self.assertEqual(revoke_act.approvals, ["soc-analyst@corp.com", "iam-admin@corp.com"])
+        executed = gate.execute(revoke_act.action_id)
+        self.assertEqual(executed.status, "EXECUTED")
+
 
 if __name__ == "__main__":
     unittest.main()
