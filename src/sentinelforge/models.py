@@ -53,9 +53,11 @@ class ResponseAction:
     action_type: str            # isolate_host | disable_session | revoke_iam_policy | block_ip
     target: str
     justification: str
-    status: str = "PENDING_APPROVAL"   # PENDING_APPROVAL | APPROVED | REJECTED | EXECUTED
+    status: str = "PENDING_APPROVAL"   # PENDING_APPROVAL | PARTIALLY_APPROVED | APPROVED | REJECTED | EXECUTED
     approver: Optional[str] = None
     decided_at: Optional[str] = None
+    required_approvals: int = 1
+    approvals: List[str] = field(default_factory=list)
 
 
 @dataclass

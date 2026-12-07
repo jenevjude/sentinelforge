@@ -17,10 +17,14 @@ def _action_to_dict(action: ResponseAction) -> Dict[str, object]:
         "status": action.status,
         "approver": action.approver,
         "decided_at": action.decided_at,
+        "required_approvals": action.required_approvals,
+        "approvals": list(action.approvals),
     }
 
 
 def _dict_to_action(data: Dict[str, object]) -> ResponseAction:
+    raw_approvals = data.get("approvals")
+    approvals = [str(item) for item in raw_approvals] if isinstance(raw_approvals, list) else []
     return ResponseAction(
         action_id=str(data["action_id"]),
         incident_id=str(data["incident_id"]),
@@ -30,6 +34,8 @@ def _dict_to_action(data: Dict[str, object]) -> ResponseAction:
         status=str(data.get("status", "PENDING_APPROVAL")),
         approver=str(data["approver"]) if data.get("approver") is not None else None,
         decided_at=str(data["decided_at"]) if data.get("decided_at") is not None else None,
+        required_approvals=int(data.get("required_approvals", 1)),
+        approvals=approvals,
     )
 
 
