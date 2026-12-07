@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set
 from ..models import AuditEntry, Incident, ResponseAction
+from .adapters import AdapterExecutionResult, AdapterRegistry
 from .impact import ContainmentImpactPreview, preview_containment_impact
 from .rollback import DryRunResult, build_rollback_plan, simulate_dry_run
 from .store import load_jsonl, load_sqlite, save_jsonl, save_sqlite
@@ -13,7 +14,11 @@ DEFAULT_DUAL_CONTROL_ACTIONS: frozenset[str] = frozenset({"revoke_iam_policy"})
 class ResponseGate:
     """Enforces human approval before executing any containment or remediation action."""
 
-    def __init__(self, dual_control_actions: Optional[Iterable[str]] = None) -> None:
+    def __init__(
+        self,
+        dual_control_actions: Optional[Iterable[str]] = None,
+        adapter_registry: Optional[AdapterRegistry] = None,
+    ) -> None:
         self.actions: Dict[str, ResponseAction] = {}
         self.audit_log: List[AuditEntry] = []
         self._counter = 1
@@ -22,6 +27,10 @@ class ResponseGate:
             if dual_control_actions is not None
             else set(DEFAULT_DUAL_CONTROL_ACTIONS)
         )
+        self.adapter_registry: AdapterRegistry = (
+            adapter_registry if adapter_registry is not None else AdapterRegistry.default()
+        )
+        self.execution_results: List[AdapterExecutionResult] = []
 
     def _now(self) -> str:
         return datetime.now(timezone.utc).isoformat()
@@ -204,6 +213,20 @@ class ResponseGate:
         if dry_run:
             self.dry_run(action_id)
             return action
+        details: Dict[str, object] = {"action_type": action.action_type, "target": action.target}
+        adapter = self.adapter_registry.resolve(action.action_type)
+        if adapter is not None:
+            result = adapter.execute(action, dry_run=False)
+            self.execution_results.append(result)
+            if not result.success:
+                raise RuntimeError(f"Adapter {result.adapter_name} failed for {action_id}: {result.message}")
+            details.update(
+                {
+                    "adapter": result.adapter_name,
+                    "provider_ref": result.provider_ref,
+                    "adapter_message": result.message,
+                }
+            )
         action.status = "EXECUTED"
         self.audit_log.append(
             AuditEntry(
@@ -212,10 +235,39 @@ class ResponseGate:
                 event="ACTION_EXECUTED",
                 action_id=action_id,
                 incident_id=action.incident_id,
-                details={"action_type": action.action_type, "target": action.target},
+                details=details,
             )
         )
         return action
+
+    def rollback(self, action_id: str, actor: str) -> AdapterExecutionResult:
+        """Roll back an already executed action via its registered response adapter."""
+        action = self.actions[action_id]
+        if action.status != "EXECUTED":
+            raise ValueError(f"Action {action_id} is {action.status}; only EXECUTED actions can be rolled back")
+        adapter = self.adapter_registry.resolve(action.action_type)
+        if adapter is None:
+            raise LookupError(f"No response adapter registered for rollback of {action.action_type!r}")
+        result = adapter.rollback(action)
+        self.execution_results.append(result)
+        action.status = "ROLLED_BACK"
+        self.audit_log.append(
+            AuditEntry(
+                timestamp=self._now(),
+                actor=actor,
+                event="ACTION_ROLLED_BACK",
+                action_id=action_id,
+                incident_id=action.incident_id,
+                details={
+                    "action_type": action.action_type,
+                    "target": action.target,
+                    "adapter": result.adapter_name,
+                    "provider_ref": result.provider_ref,
+                    "adapter_message": result.message,
+                },
+            )
+        )
+        return result
 
     @staticmethod
     def _resolve_backend(path: str, backend: str) -> str:
