@@ -39,13 +39,13 @@
 - [x] 28. Support automated IOC extraction (IPs, hashes, domains, ARNs) per incident.
 
 ## Phase 5 — Approval Gate & Response Adapters
-- [ ] 29. Persist `ResponseGate` queue and tamper-evident hash-chained audit log to JSONL/SQLite.
-- [ ] 30. Add dual-control (two-person approval) requirement for high-impact actions like `revoke_iam_policy`.
-- [ ] 31. Add dry-run / rollback plan metadata for every proposed response action.
-- [ ] 32. Implement pluggable response adapter interface (EDR, IdP, Cloud IAM, Firewall stubs).
-- [ ] 33. Add SLA escalation alerts for unapproved `P1` actions past threshold.
-- [ ] 34. Add cryptographic SHA-256 hash chaining on `AuditEntry` records with integrity verifier CLI.
-- [ ] 35. Support JSON-RPC/Webhook export for SOAR integration.
+- [x] 29. Persist `ResponseGate` queue and tamper-evident hash-chained audit log to JSONL/SQLite.
+- [x] 30. Add dual-control (two-person approval) requirement for high-impact actions like `revoke_iam_policy`.
+- [x] 31. Add dry-run / rollback plan metadata for every proposed response action.
+- [x] 32. Implement pluggable response adapter interface (EDR, IdP, Cloud IAM, Firewall stubs).
+- [x] 33. Add SLA escalation alerts for unapproved `P1` actions past threshold.
+- [x] 34. Add cryptographic SHA-256 hash chaining on `AuditEntry` records with integrity verifier CLI.
+- [x] 35. Support JSON-RPC/Webhook export for SOAR integration.
 
 ## Phase 6 — CI/CD, Observability & Benchmarks
 - [ ] 36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.

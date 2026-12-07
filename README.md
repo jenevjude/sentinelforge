@@ -68,11 +68,17 @@ sentinelforge/
 │       │   ├── playbooks.py         # Kill-chain stage Markdown playbook templates
 │       │   └── tactics.py           # MITRE ATT&CK kill-chain tactic progression
 │       ├── response/
-│       │   ├── gate.py              # Human approval gate & audit logger
-│       │   └── impact.py            # What-if containment blast-radius & rollback preview
+│       │   ├── adapters.py          # Pluggable EDR, IdP, Cloud IAM & Firewall adapter stubs
+│       │   ├── audit.py             # SHA-256 hash chaining & tamper-detection verifier
+│       │   ├── escalation.py        # P1 unapproved-action SLA escalation alerts
+│       │   ├── gate.py              # Dual-control approval gate & adapter-routed executor
+│       │   ├── impact.py            # What-if containment blast-radius & rollback preview
+│       │   ├── rollback.py          # Dry-run simulator & structured rollback plans
+│       │   └── store.py             # JSONL & SQLite persistence for queue and audit log
 │       ├── reporter/
 │       │   ├── report.py            # Markdown & JSON report exporters
-│       │   └── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
+│       │   ├── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
+│       │   └── soar.py              # JSON-RPC 2.0 & HMAC-signed SOAR webhook exporters
 │       └── cli.py                   # CLI entrypoint
 ├── tests/
 │   ├── __init__.py
@@ -80,7 +86,8 @@ sentinelforge/
 │   ├── test_phase1_ingestion.py     # Ingestion, validation, STIX, aliases, dedup, CLI tests
 │   ├── test_phase2_correlation.py   # Weighted graph, lateral, tactics, suppression, DOT/Mermaid
 │   ├── test_phase3_risk.py          # EPSS/KEV, classification, SLA, trends, policy, confidence
-│   └── test_phase4_copilot.py       # ATT&CK checklists, evidence tables, playbooks & impact preview
+│   ├── test_phase4_copilot.py       # ATT&CK checklists, evidence tables, playbooks & impact preview
+│   └── test_phase5_response.py      # Persistence, dual-control, rollback, adapters, audit & SOAR tests
 ├── .gitignore
 ├── README.md
 └── ROADMAP.md                       # 42-milestone upgrade backlog
@@ -99,8 +106,9 @@ cd sentinelforge
 # Generate a Markdown cyber fusion report
 py -m src.sentinelforge.cli --signals data/signals/sample_signals.json
 
-# Export structured JSON with strict validation and custom policy thresholds
-py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --min-severity MEDIUM --window-hours 48 --format json --output incident_report.json
+# Export structured JSON with strict validation, persist the approval gate, and verify audit integrity
+py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --min-severity MEDIUM --window-hours 48 --format json --output incident_report.json --save-gate gate_state.jsonl
+py -m src.sentinelforge.cli --verify-audit gate_state.jsonl
 ```
 
 ---
