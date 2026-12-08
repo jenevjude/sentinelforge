@@ -1,0 +1,116 @@
+"""Phase 6 unit tests for SIEM exporters (SARIF 2.1.0, CEF, OCSF v1.1.0) and CLI integration."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from src.sentinelforge.cli import main as cli_main
+from src.sentinelforge.correlation.engine import correlate_signals
+from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.reporter.siem import to_cef, to_ocsf, to_sarif
+
+
+def _sample_p1_incident():
+    sigs = [
+        SecuritySignal(
+            "p6-1",
+            "edr",
+            "2025-03-01T12:00:00Z",
+            "user",
+            "user:alice",
+            "WS-42",
+            "suspicious_login",
+            "HIGH",
+            "T1078",
+            {"remote_ip": "185.220.101.45"},
+        ),
+        SecuritySignal(
+            "p6-2",
+            "edr",
+            "2025-03-01T12:03:00Z",
+            "process",
+            "process:lsass.exe",
+            "WS-42",
+            "credential_dumping_attempt",
+            "CRITICAL",
+            "T1003",
+            {"user": "alice", "sha256": "b" * 64},
+        ),
+        SecuritySignal(
+            "p6-3",
+            "cloud",
+            "2025-03-01T12:05:00Z",
+            "user",
+            "user:alice",
+            "aws-console",
+            "privilege_escalation",
+            "CRITICAL",
+            "T1078.004",
+            {"callback_domain": "c2.evil-example.xyz"},
+        ),
+    ]
+    return correlate_signals(sigs)[0]
+
+
+class TestObservabilityPhase6(unittest.TestCase):
+    def test_sarif_formatter_emits_valid_sarif_2_1_0(self):
+        inc = _sample_p1_incident()
+        sarif = json.loads(to_sarif([inc]))
+        self.assertEqual(sarif["version"], "2.1.0")
+        self.assertEqual(len(sarif["runs"]), 1)
+        run = sarif["runs"][0]
+        self.assertEqual(run["tool"]["driver"]["name"], "SentinelForge")
+        self.assertEqual(len(run["tool"]["driver"]["rules"]), 1)
+        self.assertEqual(len(run["results"]), 1)
+        result = run["results"][0]
+        self.assertEqual(result["level"], "error")
+        self.assertEqual(result["properties"]["incident_id"], inc.incident_id)
+        self.assertIn("T1003", result["properties"]["mitre_techniques"])
+
+    def test_cef_formatter_escapes_header_and_extension_delimiters(self):
+        inc = _sample_p1_incident()
+        inc.title = "Lateral|Pivot=Test\\Case"
+        cef = to_cef([inc])
+        self.assertTrue(cef.startswith("CEF:0|SentinelForge|CyberFusion|1.0|"))
+        self.assertIn("Lateral\\|Pivot=Test\\\\Case", cef)
+        self.assertIn("cs1Label=IncidentID", cef)
+        self.assertIn("cs2=P1", cef)
+
+    def test_ocsf_formatter_emits_detection_finding_v1_1_0(self):
+        inc = _sample_p1_incident()
+        ocsf = json.loads(to_ocsf([inc]))
+        self.assertEqual(ocsf["schema_version"], "1.1.0")
+        self.assertEqual(len(ocsf["findings"]), 1)
+        finding = ocsf["findings"][0]
+        self.assertEqual(finding["class_uid"], 2004)
+        self.assertEqual(finding["severity"], "Critical")
+        self.assertEqual(finding["finding_info"]["uid"], inc.incident_id)
+        obs_values = {o["value"] for o in finding["observables"]}
+        self.assertIn("185.220.101.45", obs_values)
+        self.assertIn("c2.evil-example.xyz", obs_values)
+        self.assertIn("b" * 64, obs_values)
+
+    def test_cli_siem_formats_sarif_cef_and_ocsf(self):
+        sample_signals = os.path.join(os.path.dirname(__file__), "..", "data", "signals", "sample_signals.json")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for fmt in ("sarif", "cef", "ocsf"):
+                out_path = os.path.join(tmpdir, f"report.{fmt}")
+                with redirect_stdout(io.StringIO()):
+                    rc = cli_main(["--signals", sample_signals, "--format", fmt, "--output", out_path])
+                self.assertEqual(rc, 0)
+                with open(out_path, "r", encoding="utf-8") as fh:
+                    content = fh.read()
+                if fmt == "sarif":
+                    self.assertEqual(json.loads(content)["version"], "2.1.0")
+                elif fmt == "cef":
+                    self.assertTrue(content.startswith("CEF:0|SentinelForge|"))
+                else:
+                    self.assertEqual(json.loads(content)["findings"][0]["class_uid"], 2004)
+
+
+if __name__ == "__main__":
+    unittest.main()
