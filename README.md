@@ -78,6 +78,7 @@ sentinelforge/
 │       ├── reporter/
 │       │   ├── report.py            # Markdown & JSON report exporters
 │       │   ├── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
+│       │   ├── siem.py              # SARIF 2.1.0, CEF & OCSF v1.1.0 SIEM exporters
 │       │   └── soar.py              # JSON-RPC 2.0 & HMAC-signed SOAR webhook exporters
 │       └── cli.py                   # CLI entrypoint
 ├── tests/
@@ -87,7 +88,8 @@ sentinelforge/
 │   ├── test_phase2_correlation.py   # Weighted graph, lateral, tactics, suppression, DOT/Mermaid
 │   ├── test_phase3_risk.py          # EPSS/KEV, classification, SLA, trends, policy, confidence
 │   ├── test_phase4_copilot.py       # ATT&CK checklists, evidence tables, playbooks & impact preview
-│   └── test_phase5_response.py      # Persistence, dual-control, rollback, adapters, audit & SOAR tests
+│   ├── test_phase5_response.py      # Persistence, dual-control, rollback, adapters, audit & SOAR tests
+│   └── test_phase6_observability.py # SARIF, CEF, OCSF SIEM formatter & CLI tests
 ├── .gitignore
 ├── README.md
 └── ROADMAP.md                       # 42-milestone upgrade backlog
@@ -109,6 +111,9 @@ py -m src.sentinelforge.cli --signals data/signals/sample_signals.json
 # Export structured JSON with strict validation, persist the approval gate, and verify audit integrity
 py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --min-severity MEDIUM --window-hours 48 --format json --output incident_report.json --save-gate gate_state.jsonl
 py -m src.sentinelforge.cli --verify-audit gate_state.jsonl
+
+# Export SIEM interoperability findings (SARIF 2.1.0, CEF, or OCSF v1.1.0)
+py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format ocsf --output findings.ocsf.json
 ```
 
 ---

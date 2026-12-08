@@ -48,7 +48,7 @@
 - [x] 35. Support JSON-RPC/Webhook export for SOAR integration.
 
 ## Phase 6 — CI/CD, Observability & Benchmarks
-- [ ] 36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.
+- [x] 36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.
 - [ ] 37. Add HTML interactive case-management dashboard export (zero external JS dependencies).
 - [ ] 38. Add synthetic 10,000-signal performance benchmark test (`<2s` correlation gate).
 - [ ] 39. Add property-based / fuzz tests for malformed timestamps and missing entity keys.
