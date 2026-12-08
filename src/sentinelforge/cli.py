@@ -12,6 +12,7 @@ from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
 from src.sentinelforge.reporter.report import to_json, to_markdown
+from src.sentinelforge.reporter.siem import to_cef, to_ocsf, to_sarif
 from src.sentinelforge.reporter.soar import export_soar_jsonrpc_batch, export_soar_webhook_json
 
 
@@ -20,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--signals", help="Path to multi-source signals JSON/JSONL file")
     parser.add_argument(
         "--format",
-        choices=["markdown", "json", "jsonrpc", "webhook"],
+        choices=["markdown", "json", "jsonrpc", "webhook", "sarif", "cef", "ocsf"],
         default="markdown",
         help="Report output format",
     )
@@ -97,14 +98,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         with open(args.soar_output, "w", encoding="utf-8") as fh:
             fh.write(soar_payload)
 
-    if args.format == "markdown":
-        output = to_markdown(incidents, all_actions)
-    elif args.format == "json":
-        output = to_json(incidents, all_actions, gate.audit_log)
-    elif args.format == "jsonrpc":
-        output = export_soar_jsonrpc_batch(incidents, all_actions)
-    else:
-        output = export_soar_webhook_json(incidents, all_actions)
+    formatters = {
+        "markdown": lambda: to_markdown(incidents, all_actions),
+        "json": lambda: to_json(incidents, all_actions, gate.audit_log),
+        "jsonrpc": lambda: export_soar_jsonrpc_batch(incidents, all_actions),
+        "webhook": lambda: export_soar_webhook_json(incidents, all_actions),
+        "sarif": lambda: to_sarif(incidents),
+        "cef": lambda: to_cef(incidents),
+        "ocsf": lambda: to_ocsf(incidents),
+    }
+    output = formatters[args.format]()
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(output)
