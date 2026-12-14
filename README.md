@@ -76,6 +76,7 @@ sentinelforge/
 │       │   ├── rollback.py          # Dry-run simulator & structured rollback plans
 │       │   └── store.py             # JSONL & SQLite persistence for queue and audit log
 │       ├── reporter/
+│       │   ├── dashboard.py         # Zero-dependency interactive HTML case-management dashboard
 │       │   ├── report.py            # Markdown & JSON report exporters
 │       │   ├── graph_export.py      # Mermaid & Graphviz DOT incident graph exporters
 │       │   ├── siem.py              # SARIF 2.1.0, CEF & OCSF v1.1.0 SIEM exporters
@@ -114,6 +115,9 @@ py -m src.sentinelforge.cli --verify-audit gate_state.jsonl
 
 # Export SIEM interoperability findings (SARIF 2.1.0, CEF, or OCSF v1.1.0)
 py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format ocsf --output findings.ocsf.json
+
+# Export a self-contained interactive HTML case-management dashboard
+py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format html --output dashboard.html
 ```
 
 ---
