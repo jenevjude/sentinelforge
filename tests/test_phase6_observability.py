@@ -11,7 +11,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.sentinelforge.cli import main as cli_main
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.models import SecuritySignal
+from src.sentinelforge.reporter.dashboard import to_html
 from src.sentinelforge.reporter.siem import to_cef, to_ocsf, to_sarif
+from src.sentinelforge.response.gate import ResponseGate
 
 
 def _sample_p1_incident():
@@ -110,6 +112,33 @@ class TestObservabilityPhase6(unittest.TestCase):
                     self.assertTrue(content.startswith("CEF:0|SentinelForge|"))
                 else:
                     self.assertEqual(json.loads(content)["findings"][0]["class_uid"], 2004)
+
+    def test_html_dashboard_is_self_contained_escapes_xss_and_works_via_cli(self):
+        inc = _sample_p1_incident()
+        inc.title = "<script>alert('xss')</script> Intrusion"
+        gate = ResponseGate()
+        actions = gate.propose_actions_for_incident(inc)
+
+        html_doc = to_html([inc], actions)
+        self.assertTrue(html_doc.startswith("<!DOCTYPE html>"))
+        self.assertNotIn("<script src=", html_doc)
+        self.assertNotIn("<link rel=\"stylesheet\"", html_doc)
+        self.assertNotIn("<script>alert('xss')</script>", html_doc)
+        self.assertIn("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;", html_doc)
+        self.assertIn("id=\"case-search\"", html_doc)
+        self.assertIn("data-filter=\"P1\"", html_doc)
+        self.assertIn("isolate_host", html_doc)
+
+        sample_signals = os.path.join(os.path.dirname(__file__), "..", "data", "signals", "sample_signals.json")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = os.path.join(tmpdir, "dashboard.html")
+            with redirect_stdout(io.StringIO()):
+                rc = cli_main(["--signals", sample_signals, "--format", "html", "--output", out_path])
+            self.assertEqual(rc, 0)
+            with open(out_path, "r", encoding="utf-8") as fh:
+                cli_html = fh.read()
+            self.assertIn("SentinelForge Case Management Dashboard", cli_html)
+            self.assertIn("INC-0001", cli_html)
 
 
 if __name__ == "__main__":
