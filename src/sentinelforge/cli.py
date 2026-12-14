@@ -11,6 +11,7 @@ from src.sentinelforge.ingestor.loader import load_signals
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
+from src.sentinelforge.reporter.dashboard import to_html
 from src.sentinelforge.reporter.report import to_json, to_markdown
 from src.sentinelforge.reporter.siem import to_cef, to_ocsf, to_sarif
 from src.sentinelforge.reporter.soar import export_soar_jsonrpc_batch, export_soar_webhook_json
@@ -21,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--signals", help="Path to multi-source signals JSON/JSONL file")
     parser.add_argument(
         "--format",
-        choices=["markdown", "json", "jsonrpc", "webhook", "sarif", "cef", "ocsf"],
+        choices=["markdown", "json", "jsonrpc", "webhook", "sarif", "cef", "ocsf", "html"],
         default="markdown",
         help="Report output format",
     )
@@ -106,6 +107,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "sarif": lambda: to_sarif(incidents),
         "cef": lambda: to_cef(incidents),
         "ocsf": lambda: to_ocsf(incidents),
+        "html": lambda: to_html(incidents, all_actions),
     }
     output = formatters[args.format]()
     if args.output:
