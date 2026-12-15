@@ -1,7 +1,6 @@
 """Signal correlation engine — groups multi-source signals into incidents via weighted entity-host graph."""
 from collections import defaultdict
-from datetime import datetime
-import math
+from datetime import datetime, timezone
 from typing import Dict, List, Set
 from ..models import Incident, SecuritySignal
 from ..scoring.risk import score_incident, priority_from_score
@@ -12,7 +11,14 @@ CLOUD_CONTROL_PLANES = {"aws-console", "aws-s3", "idp-okta"}
 
 
 def _parse_ts(ts: str) -> datetime:
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _parse_ts_hours(ts: str) -> float:
+    return _parse_ts(ts).timestamp() / 3600.0
 
 
 def compute_edge_weight(
@@ -51,38 +57,83 @@ def _connected_components(
     half_life_hours: float = 24.0,
     min_edge_weight: float = 0.15,
 ) -> List[List[SecuritySignal]]:
-    """Cluster signals via weighted entity-host graph with exponential temporal edge decay."""
+    """Cluster signals via inverted entity-host buckets and Union-Find with temporal edge decay."""
     n = len(signals)
-    adj: Dict[int, Set[int]] = defaultdict(set)
+    if n == 0:
+        return []
 
-    for i in range(n):
-        for j in range(i + 1, n):
-            weight = compute_edge_weight(
-                signals[i],
-                signals[j],
-                window_hours=window_hours,
-                half_life_hours=half_life_hours,
-            )
-            if weight >= min_edge_weight:
-                adj[i].add(j)
-                adj[j].add(i)
+    epoch_hours = [_parse_ts_hours(s.timestamp) for s in signals]
+    actors = [s.actor_key if s.actor_key.startswith("user:") else "" for s in signals]
+    hosts = [s.host if s.host and s.host not in CLOUD_CONTROL_PLANES else "" for s in signals]
+    ips = [extract_source_ip(s) or "" for s in signals]
 
-    visited: Set[int] = set()
-    clusters: List[List[SecuritySignal]] = []
-    for i in range(n):
-        if i in visited:
-            continue
-        stack = [i]
-        comp: List[SecuritySignal] = []
-        while stack:
-            node = stack.pop()
-            if node in visited:
+    actor_buckets: Dict[str, List[int]] = defaultdict(list)
+    host_buckets: Dict[str, List[int]] = defaultdict(list)
+    ip_buckets: Dict[str, List[int]] = defaultdict(list)
+
+    for idx in range(n):
+        if actors[idx]:
+            actor_buckets[actors[idx]].append(idx)
+        if hosts[idx]:
+            host_buckets[hosts[idx]].append(idx)
+        if ips[idx]:
+            ip_buckets[ips[idx]].append(idx)
+
+    parent = list(range(n))
+    rank = [0] * n
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra == rb:
+            return
+        if rank[ra] < rank[rb]:
+            parent[ra] = rb
+        elif rank[ra] > rank[rb]:
+            parent[rb] = ra
+        else:
+            parent[rb] = ra
+            rank[ra] += 1
+
+    hl = max(half_life_hours, 1e-6)
+    for bucket_map in (actor_buckets, host_buckets, ip_buckets):
+        for indices in bucket_map.values():
+            if len(indices) < 2:
                 continue
-            visited.add(node)
-            comp.append(signals[node])
-            stack.extend(adj[node] - visited)
-        clusters.append(sorted(comp, key=lambda s: s.timestamp))
-    return clusters
+            indices.sort(key=epoch_hours.__getitem__)
+            for pos_j in range(1, len(indices)):
+                j = indices[pos_j]
+                t_j = epoch_hours[j]
+                a_j, h_j, ip_j = actors[j], hosts[j], ips[j]
+                for pos_i in range(pos_j - 1, -1, -1):
+                    i = indices[pos_i]
+                    dt_hours = t_j - epoch_hours[i]
+                    if dt_hours > window_hours:
+                        break
+                    if find(i) == find(j):
+                        continue
+                    base = 0.0
+                    if a_j and actors[i] == a_j:
+                        base += 0.65
+                    if h_j and hosts[i] == h_j:
+                        base += 0.55
+                    if ip_j and ips[i] == ip_j:
+                        base += 0.50
+                    if base > 1.0:
+                        base = 1.0
+                    weight = round(base * (0.5 ** (dt_hours / hl)), 4)
+                    if weight >= min_edge_weight:
+                        union(i, j)
+
+    grouped: Dict[int, List[SecuritySignal]] = defaultdict(list)
+    for idx, sig in enumerate(signals):
+        grouped[find(idx)].append(sig)
+    return [sorted(comp, key=lambda s: s.timestamp) for comp in grouped.values()]
 
 
 def _build_incidents_from_clusters(
