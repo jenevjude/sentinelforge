@@ -10,20 +10,24 @@ VALID_SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}
 
 
 def _build_signal(item: Dict[str, Any]) -> SecuritySignal:
-    sev = str(item.get("severity", "INFO")).upper()
+    sev = str(item.get("severity") or "INFO").upper()
     if sev not in VALID_SEVERITIES:
         sev = "INFO"
+    raw_details = item.get("details")
+    details = dict(raw_details) if isinstance(raw_details, dict) else {}
+    raw_ts = item.get("timestamp")
+    ts = raw_ts if isinstance(raw_ts, str) else (str(raw_ts) if raw_ts is not None else "")
     return SecuritySignal(
-        signal_id=item["signal_id"],
-        source=item["source"],
-        timestamp=item["timestamp"],
-        entity_type=item["entity_type"],
-        entity_id=item["entity_id"],
-        host=item["host"],
-        event_type=item["event_type"],
+        signal_id=str(item.get("signal_id") or ""),
+        source=str(item.get("source") or "unknown"),
+        timestamp=ts,
+        entity_type=str(item.get("entity_type") or "resource"),
+        entity_id=str(item.get("entity_id") or ""),
+        host=str(item.get("host") or ""),
+        event_type=str(item.get("event_type") or "unknown"),
         severity=sev,
         mitre_technique=item.get("mitre_technique"),
-        details=item.get("details", {}),
+        details=details,
     )
 
 

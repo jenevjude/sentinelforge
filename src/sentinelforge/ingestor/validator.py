@@ -95,6 +95,15 @@ def validate_signal_record(item: Any, index: int = 0) -> List[ValidationDiagnost
                     signal_id=signal_id,
                 )
             )
+    elif ts is not None and not isinstance(ts, str):
+        errors.append(
+            ValidationDiagnostic(
+                index=index,
+                field="timestamp",
+                message=f"Timestamp must be an ISO-8601 string, got {type(ts).__name__}",
+                signal_id=signal_id,
+            )
+        )
 
     details = item.get("details")
     if details is not None and not isinstance(details, dict):

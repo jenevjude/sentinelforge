@@ -10,8 +10,16 @@ from .lateral import extract_source_ip
 CLOUD_CONTROL_PLANES = {"aws-console", "aws-s3", "idp-okta"}
 
 
+_EPOCH_UTC = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
 def _parse_ts(ts: str) -> datetime:
-    dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    if not isinstance(ts, str) or not ts.strip():
+        return _EPOCH_UTC
+    try:
+        dt = datetime.fromisoformat(ts.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return _EPOCH_UTC
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt

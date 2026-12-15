@@ -19,17 +19,23 @@ class SecuritySignal:
     @property
     def actor_key(self) -> str:
         """Primary user/entity key used for cross-source correlation."""
-        canonical = self.details.get("canonical_user")
-        if canonical:
-            return f"user:{canonical}" if ":" not in str(canonical) else str(canonical)
-        user = self.details.get("user") or self.details.get("target_user")
-        if user:
-            return f"user:{user}" if ":" not in str(user) else str(user)
+        details = self.details if isinstance(self.details, dict) else {}
+        canonical = details.get("canonical_user")
+        if canonical is not None and str(canonical).strip():
+            c = str(canonical).strip()
+            return f"user:{c}" if ":" not in c else c
+        user = details.get("user") or details.get("target_user")
+        if user is not None and str(user).strip():
+            u = str(user).strip()
+            return f"user:{u}" if ":" not in u else u
+        entity = str(self.entity_id or "").strip()
         if self.entity_type == "user":
             # Normalize user:alice@corp.com -> user:alice for cross-source linking
-            base = self.entity_id.split("@")[0]
-            return base
-        return self.entity_id
+            return entity.split("@")[0] if entity else "user:unknown"
+        if entity:
+            return entity
+        host = str(self.host or "").strip()
+        return f"host:{host}" if host else "entity:unknown"
 
 
 @dataclass
