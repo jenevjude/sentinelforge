@@ -1,0 +1,34 @@
+name: SentinelForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run stdlib AST & style lint check
+        run: python scripts/lint_check.py
+
+      - name: Verify bytecode compilation
+        run: python -m compileall -q src tests
+
+      - name: Run full unit, fuzz, and 10k benchmark test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: CLI smoke check & audit chain verification
+        run: |
+          python -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --format json --output /tmp/report.json --save-gate /tmp/gate.jsonl
+          python -m src.sentinelforge.cli --verify-audit /tmp/gate.jsonl
+          python -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format html --output /tmp/dashboard.html
