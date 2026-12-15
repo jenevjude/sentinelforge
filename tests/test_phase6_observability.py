@@ -140,6 +140,13 @@ class TestObservabilityPhase6(unittest.TestCase):
             self.assertIn("SentinelForge Case Management Dashboard", cli_html)
             self.assertIn("INC-0001", cli_html)
 
+    def test_ci_lint_check_passes_cleanly_on_repository(self):
+        from pathlib import Path
+        from scripts.lint_check import run_lint
+
+        repo_root = Path(__file__).resolve().parent.parent
+        self.assertEqual(run_lint(repo_root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
