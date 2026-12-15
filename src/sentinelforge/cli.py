@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from src.sentinelforge.ingestor.dedup import deduplicate_signals
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals
+from src.sentinelforge.correlation.batch import batch_to_json, batch_to_markdown, correlate_batch
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
@@ -20,6 +21,11 @@ from src.sentinelforge.reporter.soar import export_soar_jsonrpc_batch, export_so
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sentinelforge", description="SentinelForge Cyber Fusion & Response CLI")
     parser.add_argument("--signals", help="Path to multi-source signals JSON/JSONL file")
+    parser.add_argument(
+        "--batch-signals",
+        nargs="+",
+        help="Correlate multiple signal files and track actors across cases",
+    )
     parser.add_argument(
         "--format",
         choices=["markdown", "json", "jsonrpc", "webhook", "sarif", "cef", "ocsf", "html"],
@@ -72,8 +78,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return 0 if result.valid else 1
 
+    if args.batch_signals:
+        asset_criticality = load_asset_inventory(args.assets) if args.assets else None
+        batch_report = correlate_batch(
+            args.batch_signals,
+            asset_criticality=asset_criticality,
+            min_severity=args.min_severity,
+            window_hours=args.window_hours,
+            strict=args.strict,
+        )
+        batch_out = batch_to_json(batch_report) if args.format == "json" else batch_to_markdown(batch_report)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as fh:
+                fh.write(batch_out)
+            print(
+                f"Batch report saved to {args.output} "
+                f"({batch_report.cases_processed} cases, {batch_report.total_incidents} incidents)"
+            )
+        else:
+            print(batch_out)
+        return 0
+
     if not args.signals:
-        parser.error("--signals is required unless --verify-audit is specified")
+        parser.error("--signals is required unless --batch-signals or --verify-audit is specified")
 
     signals = load_signals(args.signals, strict=args.strict)
     if args.dedup_cooldown > 0:
