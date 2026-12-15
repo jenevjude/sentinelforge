@@ -50,8 +50,8 @@
 ## Phase 6 — CI/CD, Observability & Benchmarks
 - [x] 36. Add SARIF/CEF/OCSF export formatters for downstream SIEM interoperability.
 - [x] 37. Add HTML interactive case-management dashboard export (zero external JS dependencies).
-- [ ] 38. Add synthetic 10,000-signal performance benchmark test (`<2s` correlation gate).
-- [ ] 39. Add property-based / fuzz tests for malformed timestamps and missing entity keys.
-- [ ] 40. Add GitHub Actions CI workflow running unit tests and lint checks on push.
-- [ ] 41. Add multi-case batch correlation command with cross-case actor tracking.
-- [ ] 42. Publish full architecture & deployment documentation under `docs/`.
+- [x] 38. Add synthetic 10,000-signal performance benchmark test (`<2s` correlation gate).
+- [x] 39. Add property-based / fuzz tests for malformed timestamps and missing entity keys.
+- [x] 40. Add GitHub Actions CI workflow running unit tests and lint checks on push.
+- [x] 41. Add multi-case batch correlation command with cross-case actor tracking.
+- [x] 42. Publish full architecture & deployment documentation under `docs/`.

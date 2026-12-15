@@ -54,7 +54,9 @@ sentinelforge/
 │       ├── correlation/
 │       │   ├── engine.py            # Weighted decay graph, sliding-window & case merge
 │       │   ├── lateral.py           # Source-IP to destination-host lateral movement hops
-│       │   └── suppression.py       # Maintenance-window rules & expiry auditing
+│       │   ├── suppression.py       # Maintenance-window rules & expiry auditing
+│       │   ├── batch.py             # Multi-case batch correlation & cross-case actor tracking
+│       │   └── benchmark.py         # Synthetic 10k-signal <2s correlation benchmark
 │       ├── scoring/
 │       │   ├── risk.py              # Risk scoring, EPSS/KEV, data-class & confidence
 │       │   ├── policy.py            # Custom TOML/JSON scoring policy loader
@@ -82,6 +84,15 @@ sentinelforge/
 │       │   ├── siem.py              # SARIF 2.1.0, CEF & OCSF v1.1.0 SIEM exporters
 │       │   └── soar.py              # JSON-RPC 2.0 & HMAC-signed SOAR webhook exporters
 │       └── cli.py                   # CLI entrypoint
+├── .github/
+│   └── workflows/
+│       └── ci.yml                   # GitHub Actions CI (lint, compileall, unittest, smoke)
+├── docs/
+│   ├── ARCHITECTURE.md              # Pipeline, module architecture, and Mermaid overview
+│   ├── DEPLOYMENT.md                # Zero-dependency runtime, CLI operations, and CI setup
+│   └── SECURITY.md                  # Dual-control invariants, audit chain, and defensive scope
+├── scripts/
+│   └── lint_check.py                # Zero-dependency AST, compile, and style checker
 ├── tests/
 │   ├── __init__.py
 │   ├── test_sentinelforge.py        # End-to-end unit & integration test suite
@@ -90,10 +101,13 @@ sentinelforge/
 │   ├── test_phase3_risk.py          # EPSS/KEV, classification, SLA, trends, policy, confidence
 │   ├── test_phase4_copilot.py       # ATT&CK checklists, evidence tables, playbooks & impact preview
 │   ├── test_phase5_response.py      # Persistence, dual-control, rollback, adapters, audit & SOAR tests
-│   └── test_phase6_observability.py # SARIF, CEF, OCSF SIEM formatter & CLI tests
+│   ├── test_phase6_observability.py # SARIF, CEF, OCSF, HTML dashboard, CLI & lint tests
+│   ├── test_phase6_benchmark.py     # Synthetic 10k-signal <2s correlation benchmark gate
+│   ├── test_phase6_fuzz.py          # Fuzzing & property tests for timestamps and entity keys
+│   └── test_phase6_batch.py         # Multi-case batch correlation & cross-case actor tracking
 ├── .gitignore
 ├── README.md
-└── ROADMAP.md                       # 42-milestone upgrade backlog
+└── ROADMAP.md                       # 42-milestone upgrade plan (42/42 completed)
 ```
 
 ---
@@ -118,6 +132,9 @@ py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format 
 
 # Export a self-contained interactive HTML case-management dashboard
 py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format html --output dashboard.html
+
+# Correlate multiple case files and track actors across cases
+py -m src.sentinelforge.cli --batch-signals case_a.json case_b.jsonl --format markdown --output batch_report.md
 ```
 
 ---
@@ -131,11 +148,20 @@ Running on `data/signals/sample_signals.json` correlates an anomalous login (`si
 
 ---
 
-## Testing
+## Testing & Lint
 
 ```bash
-py -m unittest discover -s tests -v
+py scripts/lint_check.py
+py -m unittest discover -s tests -t . -v
 ```
+
+---
+
+## Documentation
+
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Deployment & CLI Operations](docs/DEPLOYMENT.md)
+- [Security Model & Defensive Scope](docs/SECURITY.md)
 
 ---
 
@@ -147,4 +173,4 @@ SentinelForge is built strictly for defensive SOC triage, alert correlation, inv
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for the 42-milestone incremental upgrade plan across 6 phases.
+See [ROADMAP.md](ROADMAP.md) for all 42 completed milestones across 6 phases.
