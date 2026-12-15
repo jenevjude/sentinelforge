@@ -105,6 +105,38 @@ class TestFuzzPhase6(unittest.TestCase):
         finally:
             os.unlink(tmp_path)
 
+    def test_property_invariants_bounded_scores_and_disjoint_incident_clusters(self):
+        rng = random.Random(7331)
+        for trial in range(40):
+            batch = []
+            for idx in range(rng.randint(10, 60)):
+                batch.append(
+                    SecuritySignal(
+                        signal_id=f"inv-{trial}-{idx}",
+                        source=rng.choice(["edr", "cloud", "identity", "vulnerability"]),
+                        timestamp=f"2026-06-{(idx % 20) + 1:02d}T{idx % 24:02d}:00:00Z",
+                        entity_type=rng.choice(["user", "host", "process"]),
+                        entity_id=f"user:u{idx % 8}@corp.com",
+                        host=f"WS-{idx % 5}",
+                        event_type=rng.choice(["suspicious_login", "credential_dumping_attempt", "normal_auth"]),
+                        severity=rng.choice(["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]),
+                        mitre_technique=rng.choice(["T1078", "T1003", None]),
+                        details={"source_ip": f"10.0.0.{(idx % 4) + 1}"},
+                    )
+                )
+            incidents = correlate_signals(batch, min_severity="MEDIUM", window_hours=72.0)
+            seen_signal_ids = set()
+            for inc in incidents:
+                self.assertGreaterEqual(inc.risk_score, 0.0)
+                self.assertLessEqual(inc.risk_score, 100.0)
+                self.assertIn(inc.priority, {"P1", "P2", "P3", "P4"})
+                self.assertTrue(
+                    any(s.severity in {"CRITICAL", "HIGH", "MEDIUM"} for s in inc.signals)
+                )
+                for sig in inc.signals:
+                    self.assertNotIn(sig.signal_id, seen_signal_ids)
+                    seen_signal_ids.add(sig.signal_id)
+
 
 if __name__ == "__main__":
     unittest.main()
