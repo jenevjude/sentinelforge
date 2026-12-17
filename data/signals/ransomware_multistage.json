@@ -1,0 +1,108 @@
+[
+  {
+    "signal_id": "rw-001",
+    "source": "email_gateway",
+    "timestamp": "2026-12-14T11:00:00Z",
+    "entity_type": "user",
+    "entity_id": "user:jordan@corp.example",
+    "host": "WKSTN-FIN-09",
+    "event_type": "phishing_attachment",
+    "severity": "MEDIUM",
+    "mitre_technique": "T1566",
+    "details": {
+      "source_ip": "198.51.100.88",
+      "attachment": "invoice_q4.lnk"
+    }
+  },
+  {
+    "signal_id": "rw-002",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:04:00Z",
+    "entity_type": "process",
+    "entity_id": "process:powershell.exe",
+    "host": "WKSTN-FIN-09",
+    "event_type": "encoded_powershell",
+    "severity": "HIGH",
+    "mitre_technique": "T1059.001",
+    "details": {
+      "user": "jordan",
+      "source_ip": "198.51.100.88",
+      "command_line": "powershell -EncodedCommand SQBFAFgA"
+    }
+  },
+  {
+    "signal_id": "rw-003",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:08:00Z",
+    "entity_type": "process",
+    "entity_id": "process:schtasks.exe",
+    "host": "WKSTN-FIN-09",
+    "event_type": "scheduled_task",
+    "severity": "HIGH",
+    "mitre_technique": "T1053.005",
+    "details": {
+      "user": "jordan",
+      "task_name": "\\Microsoft\\Windows\\SyncAgent"
+    }
+  },
+  {
+    "signal_id": "rw-004",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:12:00Z",
+    "entity_type": "host",
+    "entity_id": "host:WKSTN-FIN-09",
+    "host": "WKSTN-FIN-09",
+    "event_type": "clear_event_log",
+    "severity": "HIGH",
+    "mitre_technique": "T1070.001",
+    "details": {
+      "user": "jordan",
+      "command_line": "wevtutil cl Security"
+    }
+  },
+  {
+    "signal_id": "rw-005",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:18:00Z",
+    "entity_type": "host",
+    "entity_id": "host:FILE-SRV-02",
+    "host": "FILE-SRV-02",
+    "event_type": "smb_exec",
+    "severity": "HIGH",
+    "mitre_technique": "T1021.002",
+    "details": {
+      "user": "jordan",
+      "source_ip": "10.12.4.9"
+    }
+  },
+  {
+    "signal_id": "rw-006",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:25:00Z",
+    "entity_type": "process",
+    "entity_id": "process:vssadmin.exe",
+    "host": "FILE-SRV-02",
+    "event_type": "shadow_copy_inhibit",
+    "severity": "CRITICAL",
+    "mitre_technique": "T1490",
+    "details": {
+      "user": "jordan",
+      "command_line": "vssadmin delete shadows /all /quiet"
+    }
+  },
+  {
+    "signal_id": "rw-007",
+    "source": "edr",
+    "timestamp": "2026-12-14T11:29:00Z",
+    "entity_type": "host",
+    "entity_id": "host:FILE-SRV-02",
+    "host": "FILE-SRV-02",
+    "event_type": "ransomware_encryption",
+    "severity": "CRITICAL",
+    "mitre_technique": "T1486",
+    "details": {
+      "user": "jordan",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+]
