@@ -13,6 +13,14 @@ from src.sentinelforge.correlation.batch import batch_to_json, batch_to_markdown
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.response.audit import verify_audit_file
 from src.sentinelforge.response.gate import ResponseGate
+from src.sentinelforge.response.queue_ops import (
+    approve_gate_action,
+    execute_gate_action,
+    format_gate_status,
+    list_gate_actions,
+    reject_gate_action,
+    rollback_gate_action,
+)
 from src.sentinelforge.reporter.dashboard import to_html
 from src.sentinelforge.reporter.report import to_json, to_markdown
 from src.sentinelforge.reporter.siem import to_cef, to_ocsf, to_sarif
@@ -70,7 +78,61 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify-audit",
         help="Verify SHA-256 hash chain integrity of a persisted JSONL or SQLite ResponseGate file",
     )
+    parser.add_argument("--gate-store", help="Path to persisted JSONL/SQLite ResponseGate store for action commands")
+    parser.add_argument("--gate-status", action="store_true", help="Inspect action queue and audit status in --gate-store")
+    parser.add_argument("--approve-action", help="Approve action_id in --gate-store (requires --approver)")
+    parser.add_argument("--reject-action", help="Reject action_id in --gate-store (requires --approver)")
+    parser.add_argument("--execute-action", help="Execute approved action_id in --gate-store")
+    parser.add_argument("--rollback-action", help="Roll back executed action_id in --gate-store (requires --approver)")
+    parser.add_argument("--approver", help="Analyst identity approving, rejecting, or rolling back an action")
+    parser.add_argument("--reason", default="", help="Justification or rejection reason for --reject-action")
+    parser.add_argument("--dry-run", action="store_true", help="Run preflight checks without mutating adapter state")
     return parser
+
+
+def _handle_gate_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Optional[int]:
+    has_gate_op = any(
+        [args.gate_status, args.approve_action, args.reject_action, args.execute_action, args.rollback_action]
+    )
+    if not has_gate_op:
+        return None
+    if not args.gate_store:
+        parser.error("--gate-store is required with response gate lifecycle flags")
+
+    if args.gate_status:
+        if args.format == "json":
+            import json
+            print(json.dumps(list_gate_actions(args.gate_store), indent=2))
+        else:
+            print(format_gate_status(args.gate_store))
+        return 0
+
+    if args.approve_action:
+        if not args.approver:
+            parser.error("--approver is required with --approve-action")
+        act = approve_gate_action(args.gate_store, args.approve_action, args.approver)
+        print(f"{act.action_id}: status={act.status} approvals={len(act.approvals)}/{act.required_approvals}")
+        return 0
+
+    if args.reject_action:
+        if not args.approver:
+            parser.error("--approver is required with --reject-action")
+        act = reject_gate_action(args.gate_store, args.reject_action, args.approver, reason=args.reason)
+        print(f"{act.action_id}: status={act.status}")
+        return 0
+
+    if args.execute_action:
+        act = execute_gate_action(args.gate_store, args.execute_action, dry_run=args.dry_run)
+        print(f"{act.action_id}: status={act.status} dry_run={act.dry_run}")
+        return 0
+
+    if args.rollback_action:
+        if not args.approver:
+            parser.error("--approver is required with --rollback-action")
+        res = rollback_gate_action(args.gate_store, args.rollback_action, actor=args.approver)
+        print(f"{args.rollback_action}: status=ROLLED_BACK adapter={res.adapter_name} ref={res.provider_ref}")
+        return 0
+    return None
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -85,6 +147,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"(checked={result.entries_checked}, head={result.head_hash})"
         )
         return 0 if result.valid else 1
+
+    gate_rc = _handle_gate_command(args, parser)
+    if gate_rc is not None:
+        return gate_rc
 
     if args.batch_signals:
         asset_criticality = load_asset_inventory(args.assets) if args.assets else None
