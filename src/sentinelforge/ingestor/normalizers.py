@@ -41,6 +41,21 @@ def _safe_str(value: Any, default: str = "") -> str:
     return text if text else default
 
 
+def _infer_mitre(record: Dict[str, Any], event_type: str) -> Optional[str]:
+    if record.get("mitre_technique"):
+        return _safe_str(record.get("mitre_technique"))
+    low = event_type.lower()
+    if "setiampolicy" in low or "role" in low or "policy" in low:
+        return "T1078.004"
+    if "sign" in low or "login" in low or "auth" in low:
+        return "T1078"
+    if "storage" in low or "bucket" in low or "objects.get" in low:
+        return "T1530"
+    if "dump" in low or "lsass" in low or "credential" in low:
+        return "T1003"
+    return None
+
+
 def normalize_azure_event(record: Dict[str, Any], index: int = 0) -> SecuritySignal:
     """Normalize an Azure Activity Log or Entra ID sign-in/audit record into SecuritySignal."""
     props = _safe_dict(record.get("properties"))
@@ -85,14 +100,6 @@ def normalize_azure_event(record: Dict[str, Any], index: int = 0) -> SecuritySig
     }
     if source_ip:
         details["source_ip"] = source_ip
-    if record.get("mitre_technique"):
-        mitre: Optional[str] = _safe_str(record.get("mitre_technique"))
-    elif "role" in event_type.lower() or "policy" in event_type.lower():
-        mitre = "T1078.004"
-    elif "sign" in event_type.lower():
-        mitre = "T1078"
-    else:
-        mitre = None
     return SecuritySignal(
         signal_id=signal_id,
         source="azure_entra",
@@ -102,7 +109,51 @@ def normalize_azure_event(record: Dict[str, Any], index: int = 0) -> SecuritySig
         host=host or "azure-tenant",
         event_type=event_type.lower().replace(" ", "_"),
         severity=severity,
-        mitre_technique=mitre,
+        mitre_technique=_infer_mitre(record, event_type),
+        details=details,
+    )
+
+
+def normalize_gcp_audit(record: Dict[str, Any], index: int = 0) -> SecuritySignal:
+    """Normalize a GCP Cloud Audit Log entry into a canonical SecuritySignal."""
+    proto = _safe_dict(record.get("protoPayload"))
+    auth = _safe_dict(proto.get("authenticationInfo"))
+    req_meta = _safe_dict(proto.get("requestMetadata"))
+    resource = _safe_dict(record.get("resource"))
+    labels = _safe_dict(resource.get("labels"))
+
+    principal = _safe_str(auth.get("principalEmail") or record.get("principalEmail"), "unknown")
+    method = _safe_str(proto.get("methodName") or record.get("methodName"), "gcp_audit_event")
+    source_ip = _safe_str(req_meta.get("callerIp") or record.get("callerIp"))
+    host = (
+        _safe_str(labels.get("instance_id"))
+        or _safe_str(labels.get("bucket_name"))
+        or _safe_str(labels.get("project_id"))
+        or _safe_str(resource.get("type"), "gcp-project")
+    )
+    severity = _normalize_severity(record.get("severity"), default="MEDIUM")
+    if "setiampolicy" in method.lower() and severity in {"LOW", "INFO"}:
+        severity = "HIGH"
+    ts = _safe_str(record.get("timestamp") or record.get("receiveTimestamp"), "1970-01-01T00:00:00Z")
+    signal_id = _safe_str(record.get("insertId") or record.get("id"), f"gcp-{index:04d}")
+    details: Dict[str, Any] = {
+        "vendor": "gcp",
+        "method_name": method,
+        "service_name": _safe_str(proto.get("serviceName")),
+        "resource_name": _safe_str(proto.get("resourceName")),
+    }
+    if source_ip:
+        details["source_ip"] = source_ip
+    return SecuritySignal(
+        signal_id=signal_id,
+        source="gcp_audit",
+        timestamp=ts,
+        entity_type="user",
+        entity_id=principal if principal.startswith("user:") else f"user:{principal}",
+        host=host or "gcp-project",
+        event_type=method.lower().replace(".", "_"),
+        severity=severity,
+        mitre_technique=_infer_mitre(record, method),
         details=details,
     )
 
@@ -116,6 +167,7 @@ class NormalizerRegistry:
     def __init__(self) -> None:
         self._normalizers: Dict[str, NormalizerFn] = {
             "azure": normalize_azure_event,
+            "gcp": normalize_gcp_audit,
         }
 
     def register(self, format_name: str, fn: NormalizerFn) -> None:
@@ -129,6 +181,13 @@ class NormalizerRegistry:
         if key not in self._normalizers:
             raise ValueError(f"Unsupported vendor format: {format_name}")
         return self._normalizers[key](record, index)
+
+    def normalize_batch(self, format_name: str, records: List[Dict[str, Any]]) -> List[SecuritySignal]:
+        return [
+            self.normalize_record(format_name, rec, idx)
+            for idx, rec in enumerate(records)
+            if isinstance(rec, dict)
+        ]
 
 
 DEFAULT_REGISTRY = NormalizerRegistry()
