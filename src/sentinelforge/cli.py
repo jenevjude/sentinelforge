@@ -5,6 +5,7 @@ import sys
 from typing import List, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.dedup import deduplicate_signals
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals
@@ -47,6 +48,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Correlation time window in hours",
     )
     parser.add_argument("--assets", help="Optional JSON/YAML asset criticality inventory path")
+    parser.add_argument("--aliases", help="Optional JSON identity alias mapping file path")
+    parser.add_argument(
+        "--vendor-format",
+        choices=["auto", "native", "stix", "azure", "gcp", "okta", "edr"],
+        default="auto",
+        help="Input telemetry schema mode (default: auto-detect native, STIX, Azure, GCP, Okta, EDR)",
+    )
     parser.add_argument("--strict", action="store_true", help="Enable strict schema validation")
     parser.add_argument(
         "--dedup-cooldown",
@@ -102,7 +110,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.signals:
         parser.error("--signals is required unless --batch-signals or --verify-audit is specified")
 
-    signals = load_signals(args.signals, strict=args.strict)
+    signals = load_signals(args.signals, strict=args.strict, vendor_format=args.vendor_format)
+    if args.aliases:
+        signals = AliasResolver.from_json(args.aliases).resolve_all(signals)
     if args.dedup_cooldown > 0:
         signals = deduplicate_signals(signals, cooldown_seconds=args.dedup_cooldown)
     asset_criticality = load_asset_inventory(args.assets) if args.assets else None
