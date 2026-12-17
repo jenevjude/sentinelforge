@@ -1,0 +1,115 @@
+[
+  {
+    "id": "entra-signin-901",
+    "createdDateTime": "2026-12-10T03:05:00Z",
+    "operationName": "Sign-in activity",
+    "userPrincipalName": "maya.patel@corp.example",
+    "callerIpAddress": "185.220.101.44",
+    "riskLevelDuringSignIn": "high",
+    "riskState": "atRisk",
+    "tenantId": "tenant-prod-01",
+    "properties": {
+      "appDisplayName": "Azure Portal",
+      "ipAddress": "185.220.101.44"
+    }
+  },
+  {
+    "uuid": "okta-evt-902",
+    "published": "2026-12-10T03:11:00Z",
+    "eventType": "user.session.anomalous_token",
+    "severity": "HIGH",
+    "actor": {
+      "alternateId": "maya.patel@corp.example",
+      "displayName": "Maya Patel"
+    },
+    "client": {
+      "ipAddress": "185.220.101.44",
+      "device": "okta-idp",
+      "userAgent": {
+        "rawUserAgent": "python-requests/2.31"
+      }
+    },
+    "outcome": {
+      "result": "SUCCESS",
+      "reason": "VERIFIED"
+    },
+    "debugContext": {
+      "debugData": {
+        "risk": "threat_suspected"
+      }
+    }
+  },
+  {
+    "insertId": "gcp-audit-903",
+    "timestamp": "2026-12-10T03:18:00Z",
+    "severity": "CRITICAL",
+    "resource": {
+      "type": "gcs_bucket",
+      "labels": {
+        "project_id": "prod-data-lake",
+        "bucket_name": "corp-analytics-secrets"
+      }
+    },
+    "protoPayload": {
+      "serviceName": "iam.googleapis.com",
+      "methodName": "google.iam.admin.v1.SetIamPolicy",
+      "resourceName": "projects/prod-data-lake/roles/storageAdmin",
+      "authenticationInfo": {
+        "principalEmail": "maya.patel@corp.example"
+      },
+      "requestMetadata": {
+        "callerIp": "185.220.101.44"
+      }
+    }
+  },
+  {
+    "insertId": "gcp-audit-904",
+    "timestamp": "2026-12-10T03:24:00Z",
+    "severity": "HIGH",
+    "resource": {
+      "type": "gcs_bucket",
+      "labels": {
+        "project_id": "prod-data-lake",
+        "bucket_name": "corp-analytics-secrets"
+      }
+    },
+    "protoPayload": {
+      "serviceName": "storage.googleapis.com",
+      "methodName": "storage.objects.get",
+      "resourceName": "buckets/corp-analytics-secrets/objects/customers.parquet",
+      "authenticationInfo": {
+        "principalEmail": "maya.patel@corp.example"
+      },
+      "requestMetadata": {
+        "callerIp": "185.220.101.44"
+      }
+    }
+  },
+  {
+    "DetectId": "cs-edr-905",
+    "ProcessStartTime": "2026-12-10T03:30:00Z",
+    "DetectName": "LSASS Credential Access",
+    "SeverityName": "CRITICAL",
+    "UserName": "maya.patel",
+    "ComputerName": "ENG-LAPTOP-19",
+    "LocalIP": "10.42.8.19",
+    "RemoteIP": "185.220.101.44",
+    "CommandLine": "rundll32.exe comsvcs.dll, MiniDump 612 dump.bin full",
+    "FileName": "rundll32.exe",
+    "ParentBaseFileName": "powershell.exe",
+    "TechniqueId": "T1003"
+  },
+  {
+    "id": "entra-benign-999",
+    "createdDateTime": "2026-12-10T08:00:00Z",
+    "operationName": "Sign-in activity",
+    "userPrincipalName": "devon.brooks@corp.example",
+    "callerIpAddress": "10.10.2.5",
+    "level": "Informational",
+    "tenantId": "tenant-prod-01",
+    "properties": {
+      "appDisplayName": "Office365",
+      "ipAddress": "10.10.2.5"
+    }
+  }
+]
