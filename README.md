@@ -39,13 +39,16 @@ flowchart LR
 sentinelforge/
 ├── data/
 │   └── signals/
-│       └── sample_signals.json      # Multi-stage intrusion scenario + benign baseline
+│       ├── sample_signals.json      # Multi-stage intrusion scenario + benign baseline
+│       ├── multicloud_intrusion.json # Entra ID, Okta, GCP Audit & EDR attack campaign
+│       └── ransomware_multistage.json # Phishing-to-impact multi-stage ransomware fixture
 ├── src/
 │   └── sentinelforge/
 │       ├── __init__.py
 │       ├── models.py                # SecuritySignal, Incident, ResponseAction, AuditEntry
 │       ├── ingestor/
 │       │   ├── loader.py            # JSON array & JSONL/NDJSON streaming signal loader
+│       │   ├── normalizers.py       # Azure/Entra, GCP Audit, Okta & EDR auto-normalizers
 │       │   ├── validator.py         # Strict schema validation & structured diagnostics
 │       │   ├── stix.py              # STIX 2.1 indicator bundle normalizer
 │       │   ├── aliases.py           # Email / SAMAccountName / IAM ARN alias resolver
@@ -75,6 +78,7 @@ sentinelforge/
 │       │   ├── escalation.py        # P1 unapproved-action SLA escalation alerts
 │       │   ├── gate.py              # Dual-control approval gate & adapter-routed executor
 │       │   ├── impact.py            # What-if containment blast-radius & rollback preview
+│       │   ├── queue_ops.py         # Persisted queue status, approve, execute & rollback helpers
 │       │   ├── rollback.py          # Dry-run simulator & structured rollback plans
 │       │   └── store.py             # JSONL & SQLite persistence for queue and audit log
 │       ├── reporter/
@@ -90,6 +94,7 @@ sentinelforge/
 ├── docs/
 │   ├── ARCHITECTURE.md              # Pipeline, module architecture, and Mermaid overview
 │   ├── DEPLOYMENT.md                # Zero-dependency runtime, CLI operations, and CI setup
+│   ├── NORMALIZERS.md               # Multi-cloud/EDR normalizers, ATT&CK & CLI gate guide
 │   └── SECURITY.md                  # Dual-control invariants, audit chain, and defensive scope
 ├── scripts/
 │   └── lint_check.py                # Zero-dependency AST, compile, and style checker
@@ -104,10 +109,14 @@ sentinelforge/
 │   ├── test_phase6_observability.py # SARIF, CEF, OCSF, HTML dashboard, CLI & lint tests
 │   ├── test_phase6_benchmark.py     # Synthetic 10k-signal <2s correlation benchmark gate
 │   ├── test_phase6_fuzz.py          # Fuzzing & property tests for timestamps and entity keys
-│   └── test_phase6_batch.py         # Multi-case batch correlation & cross-case actor tracking
+│   ├── test_phase6_batch.py         # Multi-case batch correlation & cross-case actor tracking
+│   ├── test_phase7_normalizers.py   # Azure, GCP, Okta, EDR normalizers & CLI alias tests
+│   ├── test_phase7_playbooks.py     # Expanded ATT&CK tactics, checklists & ransomware playbooks
+│   ├── test_phase7_response_cli.py  # End-to-end CLI ResponseGate lifecycle tests
+│   └── test_phase7_fuzz_multicloud.py # Multi-cloud normalizer fuzz & correlation property tests
 ├── .gitignore
 ├── README.md
-└── ROADMAP.md                       # 42-milestone upgrade plan (42/42 completed)
+└── ROADMAP.md                       # 48-milestone upgrade plan (48/48 completed)
 ```
 
 ---
@@ -135,6 +144,10 @@ py -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format 
 
 # Correlate multiple case files and track actors across cases
 py -m src.sentinelforge.cli --batch-signals case_a.json case_b.jsonl --format markdown --output batch_report.md
+
+# Auto-normalize mixed Entra ID, Okta, GCP Audit & EDR telemetry, then inspect/approve response actions
+py -m src.sentinelforge.cli --signals data/signals/multicloud_intrusion.json --vendor-format auto
+py -m src.sentinelforge.cli --gate-store gate_state.jsonl --gate-status
 ```
 
 ---
@@ -161,6 +174,7 @@ py -m unittest discover -s tests -t . -v
 
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Deployment & CLI Operations](docs/DEPLOYMENT.md)
+- [Multi-Cloud Normalizers & ATT&CK Guide](docs/NORMALIZERS.md)
 - [Security Model & Defensive Scope](docs/SECURITY.md)
 
 ---
@@ -173,4 +187,4 @@ SentinelForge is built strictly for defensive SOC triage, alert correlation, inv
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for all 42 completed milestones across 6 phases.
+See [ROADMAP.md](ROADMAP.md) for all 48 completed milestones across 7 phases.

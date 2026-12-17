@@ -55,3 +55,11 @@
 - [x] 40. Add GitHub Actions CI workflow running unit tests and lint checks on push.
 - [x] 41. Add multi-case batch correlation command with cross-case actor tracking.
 - [x] 42. Publish full architecture & deployment documentation under `docs/`.
+
+## Phase 7 — Multi-Cloud Telemetry, ATT&CK Expansion & CLI Response Ops
+- [x] 43. Add Azure/Entra ID, GCP Cloud Audit, Okta System Log, and CrowdStrike/Sysmon EDR normalizers (`--vendor-format`).
+- [x] 44. Integrate vendor auto-detection and `--aliases` resolution into streaming loader and CLI.
+- [x] 45. Expand MITRE ATT&CK tactics, checklists, and playbooks (Execution, Persistence, Defense Evasion, Impact).
+- [x] 46. Add synthetic `multicloud_intrusion.json` and `ransomware_multistage.json` campaign fixtures.
+- [x] 47. Add persisted `ResponseGate` queue CLI lifecycle (`--gate-store`, `--approve-action`, `--execute-action`, `--rollback-action`).
+- [x] 48. Add multi-cloud fuzz/property tests and publish `docs/NORMALIZERS.md`.
