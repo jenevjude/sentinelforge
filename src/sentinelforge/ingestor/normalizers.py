@@ -158,6 +158,104 @@ def normalize_gcp_audit(record: Dict[str, Any], index: int = 0) -> SecuritySigna
     )
 
 
+def normalize_okta_event(record: Dict[str, Any], index: int = 0) -> SecuritySignal:
+    """Normalize an Okta System Log event into a canonical SecuritySignal."""
+    actor = _safe_dict(record.get("actor"))
+    client = _safe_dict(record.get("client"))
+    outcome = _safe_dict(record.get("outcome"))
+    debug_ctx = _safe_dict(record.get("debugContext"))
+    debug_data = _safe_dict(debug_ctx.get("debugData"))
+
+    user_id = (
+        _safe_str(actor.get("alternateId"))
+        or _safe_str(actor.get("displayName"))
+        or _safe_str(record.get("actor_id"))
+        or "unknown"
+    )
+    event_type = _safe_str(record.get("eventType"), "okta_event")
+    source_ip = _safe_str(client.get("ipAddress") or record.get("source_ip"))
+    device = _safe_str(client.get("device"), "okta-idp")
+    severity = _normalize_severity(record.get("severity"), default="MEDIUM")
+    if _safe_str(outcome.get("result")).upper() == "FAILURE" and "user.session" in event_type:
+        severity = "HIGH"
+    if "threat_suspected" in _safe_str(debug_data.get("risk")).lower() or "anomalous" in event_type.lower():
+        severity = "HIGH"
+    ts = _safe_str(record.get("published") or record.get("timestamp"), "1970-01-01T00:00:00Z")
+    signal_id = _safe_str(record.get("uuid") or record.get("id"), f"okta-{index:04d}")
+    details: Dict[str, Any] = {
+        "vendor": "okta",
+        "outcome": _safe_str(outcome.get("result")),
+        "reason": _safe_str(outcome.get("reason")),
+        "user_agent": _safe_str(_safe_dict(client.get("userAgent")).get("rawUserAgent")),
+    }
+    if source_ip:
+        details["source_ip"] = source_ip
+    return SecuritySignal(
+        signal_id=signal_id,
+        source="okta",
+        timestamp=ts,
+        entity_type="user",
+        entity_id=user_id if user_id.startswith("user:") else f"user:{user_id}",
+        host=device or "okta-idp",
+        event_type=event_type.lower().replace(".", "_"),
+        severity=severity,
+        mitre_technique=_infer_mitre(record, event_type) or ("T1550" if "session" in event_type else None),
+        details=details,
+    )
+
+
+def normalize_edr_event(record: Dict[str, Any], index: int = 0) -> SecuritySignal:
+    """Normalize CrowdStrike/Sysmon-style EDR detection records into SecuritySignal."""
+    user = (
+        _safe_str(record.get("UserName"))
+        or _safe_str(record.get("user"))
+        or _safe_str(record.get("actor"))
+        or "unknown"
+    )
+    host = (
+        _safe_str(record.get("ComputerName"))
+        or _safe_str(record.get("Hostname"))
+        or _safe_str(record.get("host"))
+        or "unknown-host"
+    )
+    event_type = _safe_str(
+        record.get("DetectName") or record.get("EventName") or record.get("event_type"),
+        "edr_detection",
+    )
+    severity = _normalize_severity(
+        record.get("SeverityName") or record.get("Severity") or record.get("severity"),
+        default="HIGH",
+    )
+    source_ip = _safe_str(record.get("LocalIP") or record.get("RemoteIP") or record.get("source_ip"))
+    ts = _safe_str(
+        record.get("ProcessStartTime") or record.get("Timestamp") or record.get("timestamp"),
+        "1970-01-01T00:00:00Z",
+    )
+    signal_id = _safe_str(record.get("DetectId") or record.get("EventId") or record.get("id"), f"edr-{index:04d}")
+    details: Dict[str, Any] = {
+        "vendor": "edr",
+        "command_line": _safe_str(record.get("CommandLine") or record.get("command_line")),
+        "process_name": _safe_str(record.get("FileName") or record.get("Image")),
+        "parent_process": _safe_str(record.get("ParentBaseFileName") or record.get("ParentImage")),
+        "sha256": _safe_str(record.get("SHA256String") or record.get("sha256")),
+    }
+    if source_ip:
+        details["source_ip"] = source_ip
+    mitre = _safe_str(record.get("TechniqueId") or record.get("mitre_technique")) or _infer_mitre(record, event_type)
+    return SecuritySignal(
+        signal_id=signal_id,
+        source="edr",
+        timestamp=ts,
+        entity_type="user",
+        entity_id=user if user.startswith("user:") else f"user:{user}",
+        host=host,
+        event_type=event_type.lower().replace(" ", "_"),
+        severity=severity,
+        mitre_technique=mitre or None,
+        details=details,
+    )
+
+
 NormalizerFn = Callable[[Dict[str, Any], int], SecuritySignal]
 
 
@@ -168,6 +266,8 @@ class NormalizerRegistry:
         self._normalizers: Dict[str, NormalizerFn] = {
             "azure": normalize_azure_event,
             "gcp": normalize_gcp_audit,
+            "okta": normalize_okta_event,
+            "edr": normalize_edr_event,
         }
 
     def register(self, format_name: str, fn: NormalizerFn) -> None:
@@ -191,3 +291,52 @@ class NormalizerRegistry:
 
 
 DEFAULT_REGISTRY = NormalizerRegistry()
+
+
+def detect_vendor_format(record: Dict[str, Any]) -> str:
+    """Infer telemetry vendor format from a raw event record, returning 'native' if canonical."""
+    if not isinstance(record, dict):
+        return "native"
+    explicit = _safe_str(record.get("vendor_format") or record.get("format")).lower()
+    if explicit in DEFAULT_REGISTRY.supported_formats():
+        return explicit
+    if "protoPayload" in record or ("insertId" in record and "resource" in record):
+        return "gcp"
+    if "operationName" in record or "userPrincipalName" in record or "correlationId" in record:
+        return "azure"
+    if "eventType" in record and ("actor" in record or "published" in record):
+        return "okta"
+    if any(k in record for k in ("DetectName", "ComputerName", "CommandLine", "ProcessStartTime", "ParentBaseFileName")):
+        return "edr"
+    return "native"
+
+
+def extract_vendor_records(payload: Any) -> List[Dict[str, Any]]:
+    """Extract raw record dicts from a list or common cloud export envelope."""
+    if isinstance(payload, list):
+        return [r for r in payload if isinstance(r, dict)]
+    if isinstance(payload, dict):
+        for key in ("records", "events", "items", "value"):
+            nested = payload.get(key)
+            if isinstance(nested, list):
+                return [r for r in nested if isinstance(r, dict)]
+        return [payload]
+    return []
+
+
+def normalize_vendor_payload(
+    payload: Any,
+    vendor_format: str = "auto",
+    registry: Optional[NormalizerRegistry] = None,
+) -> List[SecuritySignal]:
+    """Normalize a single record, envelope, or list of vendor telemetry payloads into SecuritySignals."""
+    reg = registry or DEFAULT_REGISTRY
+    fmt = vendor_format.strip().lower()
+    records = extract_vendor_records(payload)
+    out: List[SecuritySignal] = []
+    for idx, rec in enumerate(records):
+        target_fmt = detect_vendor_format(rec) if fmt == "auto" else fmt
+        if target_fmt == "native":
+            continue
+        out.append(reg.normalize_record(target_fmt, rec, idx))
+    return out
