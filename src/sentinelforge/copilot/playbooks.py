@@ -95,6 +95,58 @@ PLAYBOOK_TEMPLATES: Dict[str, PlaybookTemplate] = {
             "Queue `isolate_host` for both pivot origin and target endpoints.",
         ],
     ),
+    "Execution": PlaybookTemplate(
+        playbook_id="PB-EX-02",
+        tactic="Execution",
+        title="Malicious Script & Command Interpreter Triage",
+        objective="Decode obfuscated scripts and terminate unauthorized child process chains.",
+        triage_steps=[
+            "Inspect PowerShell ScriptBlock (4104) and command-line parent-child lineage.",
+            "Collect dropped scripts/binaries from Temp or ProgramData and hash for IOC lookup.",
+        ],
+        containment_gates=[
+            "Queue `isolate_host` on affected workstation before lateral staging occurs.",
+        ],
+    ),
+    "Persistence": PlaybookTemplate(
+        playbook_id="PB-PS-06",
+        tactic="Persistence",
+        title="Persistence Mechanism Eradication",
+        objective="Remove unauthorized scheduled tasks, Run keys, or rogue accounts.",
+        triage_steps=[
+            "Audit Scheduled Task creations (4698), Registry Run keys, and new user grants.",
+            "Verify whether persistence triggers execute from user-writable paths.",
+        ],
+        containment_gates=[
+            "Queue `disable_session` and account disablement for compromised principals.",
+        ],
+    ),
+    "Defense Evasion": PlaybookTemplate(
+        playbook_id="PB-DE-07",
+        tactic="Defense Evasion",
+        title="Tamper Protection & Log Clearing Investigation",
+        objective="Restore disabled security sensors and reconstruct telemetry gaps.",
+        triage_steps=[
+            "Correlate Event ID 1102 / 104 log clearing with prior interactive logon sessions.",
+            "Verify EDR service health and tamper-protection policy enforcement.",
+        ],
+        containment_gates=[
+            "Queue `isolate_host` immediately when EDR or audit logging is impaired.",
+        ],
+    ),
+    "Impact": PlaybookTemplate(
+        playbook_id="PB-IM-08",
+        tactic="Impact",
+        title="Ransomware Encryption & Recovery Protection",
+        objective="Halt file encryption propagation and preserve immutable backups.",
+        triage_steps=[
+            "Confirm shadow-copy deletion commands (`vssadmin`/`wbadmin`) and affected SMB shares.",
+            "Verify offline/immutable backup status and identify patient-zero endpoint.",
+        ],
+        containment_gates=[
+            "Queue `isolate_host` for all encrypting hosts and `disable_session` for active actors.",
+        ],
+    ),
 }
 
 
