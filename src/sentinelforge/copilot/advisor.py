@@ -6,10 +6,23 @@ from .tactics import order_tactic_progression, tactic_for_signal
 TECHNIQUE_NAMES = {
     "T1078": "Valid Accounts",
     "T1078.004": "Cloud Accounts Privilege Abuse",
+    "T1059": "Command and Scripting Interpreter",
+    "T1059.001": "PowerShell Execution",
+    "T1059.003": "Windows Command Shell",
+    "T1053.005": "Scheduled Task Persistence",
+    "T1547.001": "Registry Run Keys / Startup Folder",
+    "T1136": "Create Account",
+    "T1070.001": "Clear Windows Event Logs",
+    "T1562.001": "Impair Defenses: Disable or Modify Tools",
     "T1003": "OS Credential Dumping",
+    "T1021": "Remote Services",
+    "T1021.001": "Remote Desktop Protocol",
+    "T1021.002": "SMB/Windows Admin Shares",
     "T1530": "Data from Cloud Storage",
     "T1550": "Use Alternate Authentication Material",
     "T1566": "Phishing / Initial Access Vector",
+    "T1486": "Data Encrypted for Impact",
+    "T1490": "Inhibit System Recovery",
 }
 
 TECHNIQUE_CHECKLISTS: Dict[str, List[str]] = {
@@ -21,9 +34,41 @@ TECHNIQUE_CHECKLISTS: Dict[str, List[str]] = {
         "Inspect CloudTrail AttachUserPolicy / PutRolePolicy caller identity and session ARN.",
         "Audit newly granted IAM permissions for wildcard administrative actions.",
     ],
+    "T1059": [
+        "Decode obfuscated script/command arguments and trace parent-child process tree.",
+        "Search proxy/DNS logs for secondary payload downloads immediately following execution.",
+    ],
+    "T1059.001": [
+        "Inspect PowerShell ScriptBlock (Event ID 4104) logs and decode Base64 commands.",
+        "Verify whether AMSI bypass or unsigned module loading occurred on the host.",
+    ],
+    "T1053.005": [
+        "Enumerate newly registered scheduled tasks (Event ID 4698) and binary targets.",
+        "Verify task creator account and remove unauthorized scheduled triggers.",
+    ],
+    "T1547.001": [
+        "Audit HKLM/HKCU Run keys and startup folders for newly dropped executables.",
+        "Capture SHA-256 hashes of referenced binaries and quarantine suspicious payloads.",
+    ],
+    "T1136": [
+        "Verify change-management approval for newly created local, domain, or cloud accounts.",
+        "Disable unauthorized accounts and inspect group memberships added post-creation.",
+    ],
+    "T1070.001": [
+        "Correlate Event ID 1102 / 104 log-clearing alerts with preceding interactive sessions.",
+        "Preserve SIEM forwarder cache and off-box logs captured prior to clearing.",
+    ],
+    "T1562.001": [
+        "Check EDR sensor heartbeat, tamper-protection alerts, and service stop events.",
+        "Re-enable security tooling and isolate affected endpoints before deeper triage.",
+    ],
     "T1003": [
         "Check EDR process tree for lsass.exe handle access (Sysmon Event ID 10).",
         "Capture memory artifacts and rotate cached credentials on affected endpoint.",
+    ],
+    "T1021": [
+        "Trace lateral RDP/SMB/WinRM authentication hops between source IP and target hosts.",
+        "Audit newly spawned remote services or admin-share writes on destination hosts.",
     ],
     "T1530": [
         "Enumerate S3/object storage GetObject keys accessed during the burst window.",
@@ -37,6 +82,14 @@ TECHNIQUE_CHECKLISTS: Dict[str, List[str]] = {
         "Check email gateway quarantine/headers and affected endpoint Outlook patch level.",
         "Search proxy/DNS logs for follow-on payload retrieval from the host.",
     ],
+    "T1486": [
+        "Immediately isolate affected endpoints to halt rapid file encryption propagation.",
+        "Identify ransomware process hash, ransom note extension, and C2 egress endpoints.",
+    ],
+    "T1490": [
+        "Verify vssadmin/wbadmin shadow-copy deletion command lines and isolate host.",
+        "Confirm integrity and immutability of offline/air-gapped backups before recovery.",
+    ],
 }
 
 
@@ -47,7 +100,11 @@ def build_investigation_checklist(techniques: List[str]) -> Dict[str, List[str]]
         if tech in TECHNIQUE_CHECKLISTS:
             checklist[tech] = list(TECHNIQUE_CHECKLISTS[tech])
         else:
-            checklist[tech] = [f"Inspect raw telemetry and process/API lineage associated with {tech}."]
+            parent = tech.split(".", 1)[0]
+            if parent in TECHNIQUE_CHECKLISTS:
+                checklist[tech] = list(TECHNIQUE_CHECKLISTS[parent])
+            else:
+                checklist[tech] = [f"Inspect raw telemetry and process/API lineage associated with {tech}."]
     return checklist
 
 
