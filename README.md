@@ -41,7 +41,8 @@ sentinelforge/
 │   └── signals/
 │       ├── sample_signals.json      # Multi-stage intrusion scenario + benign baseline
 │       ├── multicloud_intrusion.json # Entra ID, Okta, GCP Audit & EDR attack campaign
-│       └── ransomware_multistage.json # Phishing-to-impact multi-stage ransomware fixture
+│       ├── ransomware_multistage.json # Phishing-to-impact multi-stage ransomware fixture
+│       └── apt_supply_chain.json    # CI/CD OIDC token abuse & APT supply-chain campaign
 ├── src/
 │   └── sentinelforge/
 │       ├── __init__.py
@@ -81,6 +82,17 @@ sentinelforge/
 │       │   ├── queue_ops.py         # Persisted queue status, approve, execute & rollback helpers
 │       │   ├── rollback.py          # Dry-run simulator & structured rollback plans
 │       │   └── store.py             # JSONL & SQLite persistence for queue and audit log
+│       ├── hunting/
+│       │   ├── models.py            # HuntRule, HuntMatch, and HuntSummary models
+│       │   ├── engine.py            # Regex/substring hunt evaluator & IOC watchlist sweep
+│       │   └── catalog.py           # Built-in SOC hunt rules & JSON/TOML pack loader
+│       ├── compliance/
+│       │   ├── controls.py          # ATT&CK tactic mapper for NIST 800-53, CIS v8 & SOC 2
+│       │   └── reporting.py         # Framework posture summary & audit exporters
+│       ├── analytics/
+│       │   ├── timeline.py          # Chronological T+ timeline & formula-safe CSV export
+│       │   ├── baseline.py          # Entity hourly z-score burst anomaly detector
+│       │   └── metrics.py           # Operational SOC KPI & noise-reduction calculator
 │       ├── reporter/
 │       │   ├── dashboard.py         # Zero-dependency interactive HTML case-management dashboard
 │       │   ├── report.py            # Markdown & JSON report exporters
@@ -94,6 +106,7 @@ sentinelforge/
 ├── docs/
 │   ├── ARCHITECTURE.md              # Pipeline, module architecture, and Mermaid overview
 │   ├── DEPLOYMENT.md                # Zero-dependency runtime, CLI operations, and CI setup
+│   ├── HUNTING_AND_COMPLIANCE.md    # Threat hunting rules, NIST/CIS/SOC2 & SOC analytics
 │   ├── NORMALIZERS.md               # Multi-cloud/EDR normalizers, ATT&CK & CLI gate guide
 │   └── SECURITY.md                  # Dual-control invariants, audit chain, and defensive scope
 ├── scripts/
@@ -108,15 +121,19 @@ sentinelforge/
 │   ├── test_phase5_response.py      # Persistence, dual-control, rollback, adapters, audit & SOAR tests
 │   ├── test_phase6_observability.py # SARIF, CEF, OCSF, HTML dashboard, CLI & lint tests
 │   ├── test_phase6_benchmark.py     # Synthetic 10k-signal <2s correlation benchmark gate
-│   ├── test_phase6_fuzz.py          # Fuzzing & property tests for timestamps and entity keys
+│   ├── test_phase6_fuzz.py          # Fuzzing & property tests for malformed timestamps and missing entity keys
 │   ├── test_phase6_batch.py         # Multi-case batch correlation & cross-case actor tracking
 │   ├── test_phase7_normalizers.py   # Azure, GCP, Okta, EDR normalizers & CLI alias tests
 │   ├── test_phase7_playbooks.py     # Expanded ATT&CK tactics, checklists & ransomware playbooks
 │   ├── test_phase7_response_cli.py  # End-to-end CLI ResponseGate lifecycle tests
-│   └── test_phase7_fuzz_multicloud.py # Multi-cloud normalizer fuzz & correlation property tests
+│   ├── test_phase7_fuzz_multicloud.py # Multi-cloud normalizer fuzz & correlation property tests
+│   ├── test_phase8_hunting.py       # Hunt rule engine, TOML catalog & IOC sweep tests
+│   ├── test_phase8_compliance.py    # NIST 800-53, CIS v8 & SOC 2 control mapping tests
+│   ├── test_phase8_analytics.py     # Timeline CSV, hourly z-score baseline & SOC metrics tests
+│   └── test_phase8_fuzz_hunt_analytics.py # Fuzz & property tests for hunting, compliance & analytics
 ├── .gitignore
 ├── README.md
-└── ROADMAP.md                       # 48-milestone upgrade plan (48/48 completed)
+└── ROADMAP.md                       # 54-milestone upgrade plan (54/54 completed)
 ```
 
 ---
@@ -148,6 +165,12 @@ py -m src.sentinelforge.cli --batch-signals case_a.json case_b.jsonl --format ma
 # Auto-normalize mixed Entra ID, Okta, GCP Audit & EDR telemetry, then inspect/approve response actions
 py -m src.sentinelforge.cli --signals data/signals/multicloud_intrusion.json --vendor-format auto
 py -m src.sentinelforge.cli --gate-store gate_state.jsonl --gate-status
+
+# Run threat hunting, NIST/CIS/SOC2 compliance mapping, formula-safe timeline CSV, and SOC metrics
+py -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --hunt --format markdown
+py -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --compliance-report --format json --output compliance.json
+py -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --timeline-csv --output timeline.csv
+py -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --metrics --format markdown
 ```
 
 ---
@@ -174,6 +197,7 @@ py -m unittest discover -s tests -t . -v
 
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Deployment & CLI Operations](docs/DEPLOYMENT.md)
+- [Threat Hunting, Compliance & SOC Analytics](docs/HUNTING_AND_COMPLIANCE.md)
 - [Multi-Cloud Normalizers & ATT&CK Guide](docs/NORMALIZERS.md)
 - [Security Model & Defensive Scope](docs/SECURITY.md)
 
@@ -187,4 +211,4 @@ SentinelForge is built strictly for defensive SOC triage, alert correlation, inv
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md) for all 48 completed milestones across 7 phases.
+See [ROADMAP.md](ROADMAP.md) for all 54 completed milestones across 8 phases.

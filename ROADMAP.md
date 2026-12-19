@@ -63,3 +63,11 @@
 - [x] 46. Add synthetic `multicloud_intrusion.json` and `ransomware_multistage.json` campaign fixtures.
 - [x] 47. Add persisted `ResponseGate` queue CLI lifecycle (`--gate-store`, `--approve-action`, `--execute-action`, `--rollback-action`).
 - [x] 48. Add multi-cloud fuzz/property tests and publish `docs/NORMALIZERS.md`.
+
+## Phase 8 — Threat Hunting, Compliance & SOC Analytics
+- [x] 49. Add `hunting/` rule engine, default SOC hunt catalog, IOC watchlist sweep, and JSON/TOML pack loader (`--hunt`).
+- [x] 50. Add NIST 800-53 Rev.5, CIS v8, and SOC 2 compliance control mapper & posture exporter (`--compliance-report`).
+- [x] 51. Embed mapped compliance controls into core JSON and Markdown incident reports.
+- [x] 52. Add chronological incident timeline builder & formula-safe CSV exporter (`--timeline-csv`).
+- [x] 53. Add hourly entity z-score anomaly detector and SOC operational KPI snapshot metrics (`--metrics`).
+- [x] 54. Add synthetic `apt_supply_chain.json` dataset, Phase 8 fuzz tests, CI smoke checks, and `docs/HUNTING_AND_COMPLIANCE.md`.
