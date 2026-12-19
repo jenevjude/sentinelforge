@@ -1,6 +1,6 @@
 # SentinelForge — Upgrade Roadmap
 
-42 incremental engineering milestones across 6 phases.
+54 completed engineering milestones across 8 phases.
 
 ## Phase 1 — Ingestion & Schema Hardening
 - [x] 1. Add JSONL streaming signal ingestion for high-volume SOC feeds.
