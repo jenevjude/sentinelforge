@@ -9,6 +9,7 @@ from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.dedup import deduplicate_signals
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals
+from src.sentinelforge.analytics import compute_soc_metrics, metrics_to_json, metrics_to_markdown, timeline_to_csv
 from src.sentinelforge.compliance import compliance_to_json, compliance_to_markdown, summarize_compliance_posture
 from src.sentinelforge.correlation.batch import batch_to_json, batch_to_markdown, correlate_batch
 from src.sentinelforge.correlation.engine import correlate_signals
@@ -95,6 +96,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--compliance-report",
         action="store_true",
         help="Generate NIST 800-53, CIS v8, and SOC 2 compliance control report for incidents",
+    )
+    parser.add_argument(
+        "--timeline-csv",
+        action="store_true",
+        help="Export correlated incident signal timelines as formula-safe CSV",
+    )
+    parser.add_argument(
+        "--metrics",
+        action="store_true",
+        help="Compute SOC operational KPIs and behavioral baseline anomaly metrics",
     )
     return parser
 
@@ -188,6 +199,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     signals = load_signals(args.signals, strict=args.strict, vendor_format=args.vendor_format)
     if args.aliases:
         signals = AliasResolver.from_json(args.aliases).resolve_all(signals)
+    raw_signal_snapshot = list(signals)
     if args.dedup_cooldown > 0:
         signals = deduplicate_signals(signals, cooldown_seconds=args.dedup_cooldown)
 
@@ -229,6 +241,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     all_actions = []
     for inc in incidents:
         all_actions.extend(gate.propose_actions_for_incident(inc))
+
+    if args.timeline_csv:
+        csv_text = timeline_to_csv(incidents)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8", newline="") as fh:
+                fh.write(csv_text)
+            print(f"Timeline CSV saved to {args.output} ({len(incidents)} incidents)")
+        else:
+            print(csv_text)
+        return 0
+
+    if args.metrics:
+        snapshot = compute_soc_metrics(raw_signal_snapshot, signals, incidents, all_actions)
+        metrics_out = metrics_to_json(snapshot) if args.format == "json" else metrics_to_markdown(snapshot)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as fh:
+                fh.write(metrics_out)
+            print(f"Metrics report saved to {args.output} ({snapshot.incident_count} incidents)")
+        else:
+            print(metrics_out)
+        return 0
 
     if args.save_gate:
         gate.save(args.save_gate)
