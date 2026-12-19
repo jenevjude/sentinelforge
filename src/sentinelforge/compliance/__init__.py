@@ -5,10 +5,20 @@ from .controls import (
     IncidentComplianceReport,
     map_incident_controls,
 )
+from .reporting import (
+    CompliancePostureSummary,
+    compliance_to_json,
+    compliance_to_markdown,
+    summarize_compliance_posture,
+)
 
 __all__ = [
+    "CompliancePostureSummary",
     "ControlMapping",
     "IncidentComplianceReport",
     "TACTIC_CONTROL_CATALOG",
+    "compliance_to_json",
+    "compliance_to_markdown",
     "map_incident_controls",
+    "summarize_compliance_posture",
 ]
