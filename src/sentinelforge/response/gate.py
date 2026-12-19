@@ -70,16 +70,47 @@ class ResponseGate:
     def propose_actions_for_incident(self, incident: Incident) -> List[ResponseAction]:
         proposed: List[ResponseAction] = []
         events = {s.event_type for s in incident.signals}
+        techs = {str(t).upper() for t in incident.mitre_techniques if t}
+        non_endpoint_hosts = {
+            "aws-console",
+            "aws-s3",
+            "aws-iam",
+            "idp-okta",
+            "okta-idp",
+            "azure-tenant",
+            "gcp-project",
+            "threat-intel-feed",
+        }
 
-        if "credential_dumping_attempt" in events:
-            for host in incident.affected_hosts:
-                if host not in ("aws-console", "aws-s3", "idp-okta"):
-                    proposed.append(self._queue(incident.incident_id, "isolate_host", host, "Credential dumping telemetry detected"))
-        if "suspicious_login" in events or "session_anomaly" in events:
+        isolate_hosts: List[str] = []
+        seen_hosts: Set[str] = set()
+        for sig in incident.signals:
+            sig_tech = str(sig.mitre_technique or "").upper()
+            if (
+                sig.event_type in {"credential_dumping_attempt", "ransomware_encryption", "shadow_copy_inhibit"}
+                or sig_tech in {"T1003", "T1486", "T1490"}
+            ):
+                if sig.host and sig.host not in non_endpoint_hosts and sig.host not in seen_hosts:
+                    seen_hosts.add(sig.host)
+                    isolate_hosts.append(sig.host)
+
+        if isolate_hosts:
+            reason = (
+                "Ransomware or credential-dumping telemetry detected"
+                if bool(techs & {"T1486", "T1490"}) or "ransomware_encryption" in events
+                else "Credential dumping telemetry detected"
+            )
+            for host in isolate_hosts:
+                proposed.append(self._queue(incident.incident_id, "isolate_host", host, reason))
+        if (
+            "suspicious_login" in events
+            or "session_anomaly" in events
+            or bool(techs & {"T1078", "T1550"})
+        ):
             for ent in incident.primary_entities:
                 if ent.startswith("user:"):
                     proposed.append(self._queue(incident.incident_id, "disable_session", ent, "Anomalous identity/login signals correlated"))
-        if "privilege_escalation" in events:
+        if "privilege_escalation" in events or "T1078.004" in techs:
             for ent in incident.primary_entities:
                 if ent.startswith("user:"):
                     proposed.append(self._queue(incident.incident_id, "revoke_iam_policy", ent, "Unauthorized IAM privilege escalation detected"))

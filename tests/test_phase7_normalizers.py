@@ -6,6 +6,7 @@ import unittest
 
 from src.sentinelforge.cli import main as cli_main
 from src.sentinelforge.correlation.engine import correlate_signals
+from src.sentinelforge.response.gate import ResponseGate
 from src.sentinelforge.ingestor.loader import load_signals
 from src.sentinelforge.ingestor.normalizers import (
     DEFAULT_REGISTRY,
@@ -123,6 +124,18 @@ class TestVendorNormalizersPhase7(unittest.TestCase):
         self.assertEqual(len(inc.signals), 5)
         self.assertEqual(inc.priority, "P1")
 
+        gate = ResponseGate()
+        proposed = gate.propose_actions_for_incident(inc)
+        targets = {(a.action_type, a.target) for a in proposed}
+        self.assertEqual(
+            targets,
+            {
+                ("isolate_host", "ENG-LAPTOP-19"),
+                ("disable_session", "user:maya.patel"),
+                ("revoke_iam_policy", "user:maya.patel"),
+            },
+        )
+
     def test_cli_vendor_format_and_aliases_merge_identities(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             raw_path = os.path.join(tmpdir, "azure_logs.json")
@@ -181,6 +194,8 @@ class TestVendorNormalizersPhase7(unittest.TestCase):
                 report = json.load(fh)
             self.assertEqual(len(report["incidents"]), 1)
             self.assertEqual(report["incidents"][0]["primary_entities"], ["user:maya.patel"])
+            action_types = {a["action_type"] for a in report["response_actions"]}
+            self.assertEqual(action_types, {"disable_session", "revoke_iam_policy"})
 
 
 if __name__ == "__main__":

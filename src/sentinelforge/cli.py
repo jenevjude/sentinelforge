@@ -194,7 +194,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if not args.signals:
-        parser.error("--signals is required unless --batch-signals or --verify-audit is specified")
+        parser.error("--signals is required unless --batch-signals, --gate-store lifecycle, or --verify-audit is specified")
 
     signals = load_signals(args.signals, strict=args.strict, vendor_format=args.vendor_format)
     if args.aliases:
