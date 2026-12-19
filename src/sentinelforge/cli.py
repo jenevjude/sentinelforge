@@ -9,6 +9,7 @@ from src.sentinelforge.ingestor.aliases import AliasResolver
 from src.sentinelforge.ingestor.dedup import deduplicate_signals
 from src.sentinelforge.ingestor.inventory import load_asset_inventory
 from src.sentinelforge.ingestor.loader import load_signals
+from src.sentinelforge.compliance import compliance_to_json, compliance_to_markdown, summarize_compliance_posture
 from src.sentinelforge.correlation.batch import batch_to_json, batch_to_markdown, correlate_batch
 from src.sentinelforge.correlation.engine import correlate_signals
 from src.sentinelforge.hunting import DEFAULT_HUNT_RULES, hunt_to_json, hunt_to_markdown, load_hunt_rules, run_hunt_rules
@@ -90,6 +91,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Run preflight checks without mutating adapter state")
     parser.add_argument("--hunt", action="store_true", help="Run threat hunting rules over loaded signals")
     parser.add_argument("--hunt-rules", help="Optional JSON/TOML custom hunt rules pack path")
+    parser.add_argument(
+        "--compliance-report",
+        action="store_true",
+        help="Generate NIST 800-53, CIS v8, and SOC 2 compliance control report for incidents",
+    )
     return parser
 
 
@@ -208,6 +214,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         min_severity=args.min_severity,
         window_hours=args.window_hours,
     )
+    if args.compliance_report:
+        comp_summary = summarize_compliance_posture(incidents)
+        comp_out = compliance_to_json(comp_summary) if args.format == "json" else compliance_to_markdown(comp_summary)
+        if args.output:
+            with open(args.output, "w", encoding="utf-8") as fh:
+                fh.write(comp_out)
+            print(f"Compliance report saved to {args.output} ({comp_summary.incident_count} incidents assessed)")
+        else:
+            print(comp_out)
+        return 0
+
     gate = ResponseGate()
     all_actions = []
     for inc in incidents:
