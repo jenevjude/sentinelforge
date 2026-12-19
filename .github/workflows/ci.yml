@@ -32,3 +32,6 @@ jobs:
           python -m src.sentinelforge.cli --signals data/signals/sample_signals.json --strict --format json --output /tmp/report.json --save-gate /tmp/gate.jsonl
           python -m src.sentinelforge.cli --verify-audit /tmp/gate.jsonl
           python -m src.sentinelforge.cli --signals data/signals/sample_signals.json --format html --output /tmp/dashboard.html
+          python -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --hunt --format json --output /tmp/hunt.json
+          python -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --compliance-report --format json --output /tmp/compliance.json
+          python -m src.sentinelforge.cli --signals data/signals/apt_supply_chain.json --metrics --format json --output /tmp/metrics.json
