@@ -2,6 +2,7 @@
 import json
 from datetime import datetime, timezone
 from typing import List, Optional
+from ..compliance.controls import map_incident_controls
 from ..copilot.advisor import build_evidence_table, render_evidence_markdown_table
 from ..copilot.executive import generate_executive_brief
 from ..copilot.ioc import extract_incident_iocs
@@ -32,6 +33,7 @@ def to_json(
                 "executive_brief": generate_executive_brief(inc, actions),
                 "iocs": extract_incident_iocs(inc).to_dict(),
                 "evidence_table": build_evidence_table(inc.signals),
+                "compliance_controls": [c.to_dict() for c in map_incident_controls(inc).controls],
                 "signal_ids": [s.signal_id for s in inc.signals],
             }
             for inc in incidents
@@ -106,5 +108,9 @@ def to_markdown(
             lines.append("\n### P1 SLA Escalation Alerts")
             for esc in inc_escalations:
                 lines.append(f"- {esc.message}")
+        comp = map_incident_controls(inc)
+        if comp.controls:
+            fw_summary = ", ".join(f"{c.framework}:{c.control_id}" for c in comp.controls[:8])
+            lines.append(f"\n### Mapped Compliance Controls\n- {fw_summary}")
         lines.append("\n---\n")
     return "\n".join(lines)
